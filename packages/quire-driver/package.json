@@ -1,0 +1,15 @@
+{
+  "name": "@luessiaw/quire-driver",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Translate Codex app-server events into DSH session events",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,17 @@
+Quire
+Copyright (c) 2026 luessiaw
+
+This product includes software developed by third parties:
+
+DeepSeek Harness (DSH)
+  https://github.com/deepseek-ai/deepseek-harness
+  Used as a vendored snapshot of version 0.2.1-rc.5.
+  Licensed under the MIT License. Copyright (c) DeepSeek.
+
+Covro
+  https://github.com/yuzheng14/covro
+  Selected protocol-layer code may be extracted and adapted.
+  Licensed under the MIT License. Copyright (c) yuzheng14.
+
+OpenAI Codex is a product of OpenAI. Quire is not affiliated with or
+endorsed by OpenAI.
