@@ -1,0 +1,85 @@
+import { createInterface } from 'node:readline';
+
+const rl = createInterface({ input: process.stdin });
+let nextRequest = 1000;
+const pending = new Map();
+let approval;
+
+function send(message) {
+  process.stdout.write(`${JSON.stringify(message)}\n`);
+}
+function respond(id, result) {
+  send({ jsonrpc: '2.0', id, result });
+}
+function notify(method, params) {
+  send({ jsonrpc: '2.0', method, params });
+}
+
+async function requestApproval() {
+  const id = nextRequest++;
+  const answer = new Promise((resolve) => pending.set(id, resolve));
+  send({
+    jsonrpc: '2.0', id, method: 'item/commandExecution/requestApproval',
+    params: { threadId: 'thread-1', turnId: 'turn-1', itemId: 'cmd-1', command: 'pwd', cwd: '/work', reason: 'fake approval' },
+  });
+  approval = await answer;
+  return approval;
+}
+
+async function runTurn() {
+  notify('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'inProgress' } });
+  notify('item/started', { threadId: 'thread-1', turnId: 'turn-1', item: { type: 'commandExecution', id: 'cmd-1', command: 'pwd', cwd: '/work' } });
+  const decision = await requestApproval();
+  const allowed = decision?.decision === 'accept' || decision?.decision === 'acceptForSession';
+  notify('item/commandExecution/outputDelta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'cmd-1', delta: allowed ? '/work\n' : '' });
+  notify('item/completed', {
+    threadId: 'thread-1', turnId: 'turn-1',
+    item: { type: 'commandExecution', id: 'cmd-1', exitCode: allowed ? 0 : 1, aggregatedOutput: allowed ? '/work\n' : '' },
+  });
+  notify('item/agentMessage/delta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'msg-1', delta: allowed ? 'pong' : 'declined' });
+  notify('thread/tokenUsage/updated', {
+    threadId: 'thread-1', turnId: 'turn-1',
+    tokenUsage: { last: { inputTokens: 100, cachedInputTokens: 80, cacheWriteInputTokens: 0, outputTokens: 2, reasoningOutputTokens: 0, totalTokens: 22 } },
+  });
+  notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } });
+}
+
+rl.on('line', (line) => {
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (message.id !== undefined && message.method === undefined) {
+    pending.get(message.id)?.(message.result);
+    pending.delete(message.id);
+    return;
+  }
+  switch (message.method) {
+    case 'initialize':
+      respond(message.id, { userAgent: 'fake-codex/0.172.0', codexHome: '/tmp', platformFamily: 'unix', platformOs: 'linux' });
+      break;
+    case 'initialized':
+      break;
+    case 'model/list':
+      respond(message.id, { data: [{
+        model: 'fake-model', displayName: 'Fake Model',
+        supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }],
+        defaultReasoningEffort: 'low',
+      }] });
+      break;
+    case 'thread/start':
+      respond(message.id, { thread: { id: 'thread-1' } });
+      break;
+    case 'thread/resume':
+      respond(message.id, { thread: { id: message.params?.threadId ?? 'thread-1' } });
+      break;
+    case 'turn/start':
+      respond(message.id, { turn: { id: 'turn-1' } });
+      void runTurn();
+      break;
+    case 'turn/interrupt':
+      respond(message.id, {});
+      notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'interrupted' } });
+      break;
+    default:
+      if (message.id !== undefined) respond(message.id, {});
+  }
+});

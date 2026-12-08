@@ -9,7 +9,8 @@
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc -p tsconfig.json --noEmit",
     "smoke": "node dist/smoke.js",
-    "turn": "node dist/turn-smoke.js"
+    "turn": "node dist/turn-smoke.js",
+    "test:fake": "node dist/fake-smoke.js"
   },
   "devDependencies": {
     "typescript": "^5.9.0"
