@@ -6,6 +6,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 V="$ROOT/vendor/dsh"
 PNPM=${PNPM:-pnpm}
+STORE=${PNPM_STORE_DIR:-$ROOT/.pnpm-store}
 
 [ -d "$V/packages" ] || { echo "vendor/dsh missing" >&2; exit 1; }
 [ -f "$V/PIN" ] || { echo "vendor/dsh/PIN missing" >&2; exit 1; }
@@ -13,7 +14,7 @@ cd "$V"
 
 if [ ! -d node_modules ]; then
   echo "==> install dependencies"
-  "$PNPM" install --no-frozen-lockfile --ignore-scripts
+  "$PNPM" install --store-dir "$STORE" --no-frozen-lockfile --ignore-scripts
 fi
 
 echo "==> generate Typert artifacts"
