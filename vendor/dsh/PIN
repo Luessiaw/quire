@@ -1,0 +1,6 @@
+project: deepseek-harness
+tag: dsh-v0.2.1-rc.5
+commit: b830ec950faba0a46dda564be3e2d854afed94f1
+source: https://github.com/deepseek-ai/deepseek-harness
+archive_sha256: 4281be5574c2eb94d1024d0e165ee24581efc59876e0849610b2dfb0784e5b23
+note: vendored snapshot; not tracking upstream.

@@ -14,7 +14,7 @@ Quire 是一个 **Codex 的网页工作台**：前端与交互规则取自
 ## 结构
 
 ```text
-vendor/dsh/              冻结的 DSH 子集（待导入）
+vendor/dsh/              冻结的 DSH 0.2.1-rc.5（b830ec9，见 PIN）
 packages/quire-driver/   协议翻译与生命周期（独立包）
 packages/quire-web/      前端构建与少量适配（待建）
 docs/                    公开文档
