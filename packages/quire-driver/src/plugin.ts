@@ -221,6 +221,9 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
   ctx.effect(() => () => factory.close(), 'quire-driver.codexProcess()');
   ctx.effect(() => ctx.llm.registerAdapter(['codex'], {
     providerInfo: (provider: string) => ({ id: provider, name: 'Codex' }),
+    providerRetryPolicy: () => undefined,
+    imageRequestPricing: () => undefined,
+    imageRequestTarget: () => ({ width: 0, height: 0, maxBytes: 0 }),
     async listModels() {
       const models = await factory.models();
       return models.map((model) => ({ provider: 'codex', id: model.id, name: model.name ?? model.id }));
@@ -228,7 +231,13 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
     async resolveModel(provider: string, model: string) {
       return { provider, id: model, name: model };
     },
-    async *stream() {
+    async prepareCall(provider: string, model: string) {
+      return {
+        model: { provider, id: model, name: model },
+        stream: () => { throw new Error('codex models are served by the quire-driver agent factory'); },
+      };
+    },
+    stream() {
       throw new Error('codex models are served by the quire-driver agent factory');
     },
   }), 'quire-driver.codexModels()');
