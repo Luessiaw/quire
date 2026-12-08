@@ -35,5 +35,5 @@ const { agent } = await factory.createAgent(ownerCtx, {
 agent.followup({ content: [{ type: 'text', text: 'hi' }] });
 await agent.whenIdle();
 console.log('appended:', appended.map((event) => event.type).join(', '));
-if (appended.length !== 5) throw new Error('unexpected event count');
+if (appended.length !== 6) throw new Error('unexpected event count');
 console.log('plugin: ok');

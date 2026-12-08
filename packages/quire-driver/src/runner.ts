@@ -48,6 +48,14 @@ export class CodexRunner {
     }
   }
 
+  async models(): Promise<Array<{ id: string; name?: string; description?: string }>> {
+    const result = (await this.rpc.request('model/list', {})) as any;
+    const list = Array.isArray(result) ? result : result?.data ?? result?.models ?? [];
+    return list
+      .filter((item: any) => typeof item?.id === 'string')
+      .map((item: any) => ({ id: item.id, name: item.displayName ?? item.name, description: item.description }));
+  }
+
   close(): void {
     this.rpc.close();
   }

@@ -180,6 +180,10 @@ export class QuireFactory {
     return runner;
   }
 
+  async models(): Promise<Array<{ id: string; name?: string; description?: string }>> {
+    return (await this.runner()).models();
+  }
+
   close(): void {
     this.activeRunner?.close();
   }
@@ -208,10 +212,23 @@ export class QuireFactory {
   }
 }
 
-export const inject = ['agents', 'sessions'];
+export const inject = ['agents', 'sessions', 'llm'];
 
 export function apply(ctx: any, options: QuirePluginOptions = {}): void {
   const factory = new QuireFactory(options, ctx);
   ctx.effect(() => ctx.agents.setFactory(factory), 'quire-driver.setFactory()');
   ctx.effect(() => () => factory.close(), 'quire-driver.codexProcess()');
+  ctx.effect(() => ctx.llm.registerAdapter(['codex'], {
+    providerInfo: (provider: string) => ({ id: provider, name: 'Codex' }),
+    async listModels() {
+      const models = await factory.models();
+      return models.map((model) => ({ provider: 'codex', id: model.id, name: model.name ?? model.id }));
+    },
+    async resolveModel(provider: string, model: string) {
+      return { provider, id: model, name: model };
+    },
+    async *stream() {
+      throw new Error('codex models are served by the quire-driver agent factory');
+    },
+  }), 'quire-driver.codexModels()');
 }
