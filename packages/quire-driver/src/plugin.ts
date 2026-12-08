@@ -99,6 +99,7 @@ class CodexAgent {
     if (this.started) return;
     this.started = true;
     this.status = 'running';
+    this.ctx.emit?.('agent/status', { agent: this, status: 'running' });
     try {
       while (this.queue.length > 0) {
         const message = this.queue.shift()!;
@@ -143,6 +144,7 @@ class CodexAgent {
     } finally {
       this.status = 'idle';
       this.started = false;
+      this.ctx.emit?.('agent/status', { agent: this, status: 'idle' });
       for (const resolve of this.idleWaiters.splice(0)) resolve();
     }
   }
