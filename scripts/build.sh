@@ -23,6 +23,9 @@ echo "==> generate Typert artifacts"
 echo "==> build Typert generator"
 ./node_modules/.bin/tsc -b packages/typert/generator/tsconfig.json
 
+echo "==> compile host entry (CLI)"
+./node_modules/.bin/tsc -b apps/cli/tsconfig.json
+
 echo "==> compile client projects (desktop excluded)"
 python3 - <<'PY' > /tmp/quire-client-refs.txt
 import json, re
