@@ -58,6 +58,18 @@ rl.on('line', (line) => {
       break;
     case 'initialized':
       break;
+    case 'account/rateLimits/read':
+      respond(message.id, {
+        rateLimits: {
+          limitId: 'fake', limitName: 'Fake', usedPercent: 25,
+          primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: 0 },
+          secondary: null, credits: null,
+        },
+        rateLimitsByLimitId: null,
+        ordinaryUsageAllowed: true,
+        rateLimitResetCredits: null,
+      });
+      break;
     case 'model/list':
       respond(message.id, { data: [{
         model: 'fake-model', displayName: 'Fake Model',

@@ -59,6 +59,10 @@ export class CodexRunner {
     }
   }
 
+  async rateLimits(): Promise<unknown> {
+    return this.rpc.request('account/rateLimits/read', { excludeResetCreditDetails: true });
+  }
+
   async models(): Promise<Array<{
     id: string;
     name?: string;

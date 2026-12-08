@@ -17,6 +17,7 @@ const map = new ThreadMap(join(mkdtempSync(join(tmpdir(), 'quire-fake-')), 'thre
 const runner = new CodexRunner(rpc, map, { provider: 'codex', model: 'fake-model' });
 runner.onApproval(async () => 'accept');
 console.log('models:', JSON.stringify(await runner.models()));
+console.log('limits:', JSON.stringify(await runner.rateLimits()));
 await runner.create('session-1', '/work', { model: 'fake-model', reasoningEffort: 'high' });
 const live: any[] = [];
 const outcome = await runner.turn('session-1', 'run pwd', 1, undefined, (event) => live.push(event));
