@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Quire's own build: no DSH root build, no native/desktop/Electron.
-# Builds the client libraries and the web app from vendor/dsh.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -23,20 +22,12 @@ echo "==> generate Typert artifacts"
 echo "==> build Typert generator"
 ./node_modules/.bin/tsc -b packages/typert/generator/tsconfig.json
 
-echo "==> compile host entry (CLI)"
-./node_modules/.bin/tsc -b apps/cli/tsconfig.json
+echo "==> compile host projects (desktop excluded)"
+python3 "$ROOT/scripts/refs.py" tsconfig.host.json > /tmp/quire-host-refs.txt
+./node_modules/.bin/tsc -b $(tr '\n' ' ' < /tmp/quire-host-refs.txt)
 
 echo "==> compile client projects (desktop excluded)"
-python3 - <<'PY' > /tmp/quire-client-refs.txt
-import json, re
-s = open('tsconfig.client.json', encoding='utf-8').read()
-s = re.sub(r'//.*', '', s)
-refs = [r['path'] for r in json.loads(s).get('references', []) if 'apps/desktop' not in r['path']]
-extra = './packages/experimental/webworker-runtime'
-if extra not in refs:
-    refs.insert(refs.index('./apps/web'), extra)
-print('\n'.join(refs))
-PY
+python3 "$ROOT/scripts/refs.py" tsconfig.client.json > /tmp/quire-client-refs.txt
 ./node_modules/.bin/tsc -b $(tr '\n' ' ' < /tmp/quire-client-refs.txt)
 
 echo "==> bundle client packages"
