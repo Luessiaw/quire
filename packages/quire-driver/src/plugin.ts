@@ -1,0 +1,152 @@
+import type { CodexRunner } from './runner.ts';
+import { ThreadMap } from './thread-map.ts';
+import { CodexRunner as Runner } from './runner.ts';
+import { JsonRpcClient, spawnAppServer } from './rpc.ts';
+
+type AnyRecord = Record<string, any>;
+
+export interface QuirePluginOptions {
+  binary?: string;
+  codexHome?: string;
+  mapFile?: string;
+  provider?: string;
+  model?: string;
+  runnerFactory?: () => Promise<CodexRunner>;
+}
+
+class CodexAgent {
+  readonly id: string;
+  readonly session: any;
+  readonly options: AnyRecord;
+  readonly ctx: any;
+  status: 'idle' | 'running' = 'idle';
+  readonly inbox = { nextTurn: [] as any[], nextStep: [] as any[] };
+
+  private readonly queue: any[] = [];
+  private turnNumber = 0;
+  private idleWaiters: Array<() => void> = [];
+  private started = false;
+
+  constructor(
+    id: string,
+    session: any,
+    private readonly runner: CodexRunner,
+    ownerCtx: any,
+    options: AnyRecord,
+  ) {
+    this.id = id;
+    this.session = session;
+    this.ctx = ownerCtx;
+    this.options = options;
+  }
+
+  followup(message: any): void {
+    this.send(message, 'next-turn', true);
+  }
+
+  steer(message: any): void {
+    this.send(message, 'next-step', false);
+  }
+
+  inject(message: any): void {
+    this.send(message, 'next-turn', false);
+  }
+
+  send(message: any, target: 'next-turn' | 'next-step', wakeup: boolean): void {
+    if (target === 'next-step' && this.status === 'running') {
+      this.inbox.nextStep.push(message);
+      return;
+    }
+    this.inbox.nextTurn.push(message);
+    this.queue.push(message);
+    if (wakeup) void this.run();
+  }
+
+  cancel(): void {
+    this.queue.length = 0;
+    this.inbox.nextTurn.length = 0;
+    this.inbox.nextStep.length = 0;
+  }
+
+  async whenIdle(): Promise<void> {
+    if (this.status === 'idle') return;
+    await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
+  }
+
+  runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    return task(new AbortController().signal);
+  }
+
+  private async run(): Promise<void> {
+    if (this.started) return;
+    this.started = true;
+    this.status = 'running';
+    try {
+      while (this.queue.length > 0) {
+        const message = this.queue.shift()!;
+        const text = Array.isArray(message.content)
+          ? message.content.filter((block: any) => block.type === 'text').map((block: any) => block.text).join('')
+          : String(message);
+        const outcome = await this.runner.turn(this.id, text, ++this.turnNumber);
+        for (const event of outcome.events) this.session.append(event.type, event.data);
+      }
+    } finally {
+      this.status = 'idle';
+      this.started = false;
+      for (const resolve of this.idleWaiters.splice(0)) resolve();
+    }
+  }
+}
+
+export class QuireFactory {
+  private runnerPromise: Promise<CodexRunner> | undefined;
+
+  constructor(private readonly options: QuirePluginOptions = {}) {}
+
+  private async runner(): Promise<CodexRunner> {
+    if (this.options.runnerFactory) return this.options.runnerFactory();
+    this.runnerPromise ??= (async () => {
+      const binary = this.options.binary ?? process.env.CODEX_BIN ?? 'codex';
+      const home = this.options.codexHome ?? process.env.CODEX_HOME ?? `${process.env.HOME}/.codex`;
+      const child = spawnAppServer(binary, home);
+      const rpc = new JsonRpcClient(child, 120_000);
+      const initialized = (await rpc.request('initialize', {
+        clientInfo: { name: 'quire', title: 'Quire', version: '0.0.0' },
+        capabilities: { experimentalApi: true },
+      })) as AnyRecord;
+      if (typeof initialized.userAgent !== 'string') throw new Error('codex initialize failed');
+      rpc.notify('initialized');
+      const map = new ThreadMap(this.options.mapFile ?? `${home}/threads.json`);
+      return new Runner(rpc, map, { provider: this.options.provider, model: this.options.model });
+    })();
+    return this.runnerPromise;
+  }
+
+  async createAgent(ownerCtx: any, options: AnyRecord): Promise<{ agent: CodexAgent; dispose(): Promise<void> }> {
+    const cwd = options.meta?.cwd ?? process.cwd();
+    const session = ownerCtx.sessions.create(options.sessionId, { meta: { cwd } });
+    const runner = await this.runner();
+    await runner.create(options.sessionId, cwd);
+    const agent = new CodexAgent(options.sessionId, session, runner, ownerCtx, options.agentOptions ?? {});
+    const detach = ownerCtx.agents?.enter?.(agent, options.parentAgent);
+    await ownerCtx.agents?.announce?.(agent, 'startup');
+    const dispose = async () => { agent.cancel(); await detach?.(); };
+    return { agent, dispose };
+  }
+
+  async resume(ownerCtx: any, options: AnyRecord): Promise<{ agent: CodexAgent; dispose(): Promise<void> }> {
+    const runner = await this.runner();
+    const binding = await runner.resume(options.sessionId);
+    const session = ownerCtx.sessions.get(options.sessionId);
+    if (!session) throw new Error(`session ${options.sessionId} not found`);
+    const agent = new CodexAgent(options.sessionId, session, runner, ownerCtx, options.agentOptions ?? {});
+    const detach = ownerCtx.agents?.enter?.(agent, options.parentAgent);
+    await ownerCtx.agents?.announce?.(agent, 'startup');
+    return { agent, dispose: async () => { agent.cancel(); await detach?.(); } };
+  }
+}
+
+export function apply(ctx: any, options: QuirePluginOptions = {}): void {
+  const factory = new QuireFactory(options);
+  ctx.effect(() => ctx.agents.setFactory(factory), 'quire-driver.setFactory()');
+}
