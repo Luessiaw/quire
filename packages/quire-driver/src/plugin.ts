@@ -106,6 +106,7 @@ class CodexAgent {
           ? message.content.filter((block: any) => block.type === 'text').map((block: any) => block.text).join('')
           : String(message);
         const turn = ++this.turnNumber;
+        this.session.append('user/message', message, { surfaceOp: 'append' });
         this.session.append('turn/start', { turn });
         this.session.append('step/start', { turn, step: 1 });
         const attemptId = `attempt_${turn}`;
