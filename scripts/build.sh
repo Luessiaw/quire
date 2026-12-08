@@ -22,6 +22,15 @@ echo "==> generate Typert artifacts"
 echo "==> build Typert generator"
 ./node_modules/.bin/tsc -b packages/typert/generator/tsconfig.json
 
+echo "==> build vendor libraries"
+vendor_refs=()
+for d in vendor/*/; do
+  [ -f "${d}tsconfig.json" ] && vendor_refs+=("${d}tsconfig.json")
+done
+if [ ${#vendor_refs[@]} -gt 0 ]; then
+  ./node_modules/.bin/tsc -b "${vendor_refs[@]}"
+fi
+
 echo "==> compile host projects (desktop excluded)"
 python3 "$ROOT/scripts/refs.py" tsconfig.host.json > /tmp/quire-host-refs.txt
 ./node_modules/.bin/tsc -b $(tr '\n' ' ' < /tmp/quire-host-refs.txt)
