@@ -88,7 +88,7 @@ class CodexAgent {
   }
 
   private appendEvent(event: { type: string; data: any }): void {
-    if (event.type === 'assistant/message' || event.type === 'tool/call' || event.type === 'tool/result') {
+    if (event.type === 'assistant/message' || event.type === 'tool/result') {
       this.session.append(event.type, event.data, { surfaceOp: 'append' });
     } else {
       this.session.append(event.type, event.data);
