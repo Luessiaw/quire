@@ -88,7 +88,10 @@ class CodexAgent {
           ? message.content.filter((block: any) => block.type === 'text').map((block: any) => block.text).join('')
           : String(message);
         const outcome = await this.runner.turn(this.id, text, ++this.turnNumber);
-        for (const event of outcome.events) this.session.append(event.type, event.data);
+        for (const event of outcome.events) {
+          if (event.type === 'assistant/message') this.session.append(event.type, event.data, { surfaceOp: 'append' });
+          else this.session.append(event.type, event.data);
+        }
       }
     } finally {
       this.status = 'idle';
