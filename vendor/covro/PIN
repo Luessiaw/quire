@@ -1,0 +1,14 @@
+project: covro
+version: 0.16.0
+commit: 960f66752621fee31e10ce24ab307e7c911d745d
+source: https://github.com/yuzheng14/covro
+extracted:
+  - src/codex/transport.ts
+  - src/codex/mapping.ts
+  - src/codex/permissions.ts
+  - src/codex/collaboration.ts
+  - src/codex/models.ts
+  - src/codex/account-usage.ts
+  - src/codex/thread-goals.ts
+  - src/codex/compatibility.ts
+note: protocol-layer reference/extraction only. Covro is not a runtime dependency.
