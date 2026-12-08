@@ -46,6 +46,26 @@ echo "==> build Quire driver"
 cd "$DEST/packages/quire-driver"
 "$DEST/vendor/dsh/node_modules/.bin/tsc" -p tsconfig.build.json
 
+if [ "${QUIRE_MODE:-headless}" = "web" ]; then
+  echo "==> web server"
+  cd "$DEST/vendor/dsh"
+  mkdir -p "$DSH_HOME_DIR"
+  exec env \
+    HOME=/var/lib/codex/home \
+    DSH_HOME="$DSH_HOME_DIR" \
+    CODEX_HOME="$CODEX_HOME_DIR" \
+    HTTP_PROXY=http://127.0.0.1:7890 \
+    HTTPS_PROXY=http://127.0.0.1:7890 \
+    ALL_PROXY=http://127.0.0.1:7890 \
+    NO_PROXY=localhost,127.0.0.1,::1 \
+    /opt/codex-web/runtime/node apps/cli/lib/bin.js \
+      --profile web --patch "$DEST/quire-patch.yml" \
+      --host "${QUIRE_HOST:-100.79.195.9}" \
+      --port "${QUIRE_PORT:-8105}" --no-open \
+      --public-url "${QUIRE_PUBLIC_URL:-http://luessiaw-server.tail31ef0b.ts.net:8105}" \
+      --trusted-host "${QUIRE_TRUSTED_HOST:-luessiaw-server.tail31ef0b.ts.net:8105}"
+fi
+
 echo "==> headless prompt"
 cd "$DEST/vendor/dsh"
 mkdir -p "$DSH_HOME_DIR"
