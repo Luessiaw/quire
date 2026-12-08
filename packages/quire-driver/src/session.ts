@@ -20,7 +20,7 @@ export class CodexThread {
   }
 
   static async start(rpc: JsonRpcClient, cwd: string): Promise<CodexThread> {
-    const started = (await rpc.request('thread/start', { cwd })) as { thread: { id: string } };
+    const started = (await rpc.request('thread/start', { cwd, approvalPolicy: 'on-request', sandbox: 'workspace-write' })) as { thread: { id: string } };
     return new CodexThread(rpc, started.thread.id, cwd);
   }
 
