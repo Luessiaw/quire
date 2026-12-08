@@ -35,6 +35,9 @@ echo "==> compile host projects (desktop excluded)"
 python3 "$ROOT/scripts/refs.py" tsconfig.host.json > /tmp/quire-host-refs.txt
 ./node_modules/.bin/tsc -b $(tr '\n' ' ' < /tmp/quire-host-refs.txt)
 
+echo "==> bundle host packages"
+./node_modules/.bin/tsdown --config-loader native --env.DSH_BUILD_FACE host
+
 echo "==> compile client projects (desktop excluded)"
 python3 "$ROOT/scripts/refs.py" tsconfig.client.json > /tmp/quire-client-refs.txt
 ./node_modules/.bin/tsc -b $(tr '\n' ' ' < /tmp/quire-client-refs.txt)
