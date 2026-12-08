@@ -20,6 +20,9 @@ fi
 echo "==> generate Typert artifacts"
 ./node_modules/.bin/tsx scripts/generate-typert.ts
 
+echo "==> build Typert generator"
+./node_modules/.bin/tsc -b packages/typert/generator/tsconfig.json
+
 echo "==> compile client projects (desktop excluded)"
 python3 - <<'PY' > /tmp/quire-client-refs.txt
 import json, re
