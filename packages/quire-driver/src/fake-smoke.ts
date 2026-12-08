@@ -23,6 +23,9 @@ const outcome = await runner.turn('session-1', 'run pwd', 1, undefined, (event) 
 console.log('turn:', outcome.status, JSON.stringify(outcome.text));
 console.log('live:', live.map((event) => event.type).join(', '));
 console.log('events:', outcome.events.map((event) => event.type).join(', '));
+const resumed = await new CodexRunner(rpc, map, {}).resume('session-1');
+console.log('resumed:', resumed.threadId);
+if (resumed.threadId !== 'thread-1') throw new Error('resume mismatch');
 if (!live.some((event) => event.type === 'tool/call')) throw new Error('missing tool/call');
 if (!live.some((event) => event.type === 'tool/result')) throw new Error('missing tool/result');
 rpc.close();
