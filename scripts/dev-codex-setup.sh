@@ -42,6 +42,43 @@ export PATH=/opt/dsh/node-v24.19.0/bin:$PATH
 export PNPM=${PNPM:-/opt/dsh/node-v24.19.0/bin/pnpm}
 PNPM_STORE_DIR=/var/lib/codex/home/pnpm-store bash scripts/build.sh
 
+cat > "$DEST/quire-hide.yml" <<'YAML'
+- id: ui-goal
+  disabled: true
+- id: ui-jobs
+  disabled: true
+- id: ui-schedule
+  disabled: true
+- id: ui-subagent
+  disabled: true
+- id: ui-workflow-run
+  disabled: true
+- id: ui-trajectory
+  disabled: true
+- id: ui-deliverables
+  disabled: true
+- id: ui-settings-account
+  disabled: true
+- id: ui-settings-plugins
+  disabled: true
+- id: ui-settings-agent-loop
+  disabled: true
+- id: ui-settings-subagent
+  disabled: true
+- id: ui-settings-web-search
+  disabled: true
+- id: ui-plugin-manager
+  disabled: true
+- id: ui-sidebar-terminal
+  disabled: true
+- id: ui-sidebar-browser
+  disabled: true
+- id: ui-deepseek-model-label-1017
+  disabled: true
+- id: ui-cordis
+  disabled: true
+YAML
+
 echo "==> build Quire driver"
 cd "$DEST/packages/quire-driver"
 "$DEST/vendor/dsh/node_modules/.bin/tsc" -p tsconfig.build.json
@@ -72,7 +109,7 @@ if [ "${QUIRE_MODE:-headless}" = "web" ]; then
     ALL_PROXY=http://127.0.0.1:7890 \
     NO_PROXY=localhost,127.0.0.1,::1 \
     /opt/codex-web/runtime/node apps/cli/lib/bin.js \
-      --profile web --patch "$DEST/quire-patch.yml" \
+      --profile web --patch "$DEST/quire-patch.yml" --patch "$DEST/quire-hide.yml" \
       --host "${QUIRE_HOST:-100.79.195.9}" \
       --port "${QUIRE_PORT:-8105}" --no-open \
       --public-url "${QUIRE_PUBLIC_URL:-http://luessiaw-server.tail31ef0b.ts.net:8105}" \
@@ -90,5 +127,5 @@ HTTPS_PROXY=http://127.0.0.1:7890 \
 ALL_PROXY=http://127.0.0.1:7890 \
 NO_PROXY=localhost,127.0.0.1,::1 \
   /opt/codex-web/runtime/node apps/cli/lib/bin.js \
-    --profile headless --patch "$DEST/quire-patch.yml" \
+    --profile headless --patch "$DEST/quire-patch.yml" --patch "$DEST/quire-hide.yml" \
     "${QUIRE_TASK:-Reply with exactly one word: pong}"
