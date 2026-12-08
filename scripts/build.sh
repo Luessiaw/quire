@@ -12,10 +12,8 @@ STORE=${PNPM_STORE_DIR:-$ROOT/.pnpm-store}
 [ -f "$V/PIN" ] || { echo "vendor/dsh/PIN missing" >&2; exit 1; }
 cd "$V"
 
-if [ ! -d node_modules ]; then
-  echo "==> install dependencies"
-  "$PNPM" install --store-dir "$STORE" --no-frozen-lockfile --ignore-scripts
-fi
+echo "==> install dependencies"
+"$PNPM" install --store-dir "$STORE" --no-frozen-lockfile --ignore-scripts
 
 COMMIT=$(sed -n 's/^commit: //p' PIN | head -1)
 [ -n "$COMMIT" ] || { echo "PIN has no commit" >&2; exit 1; }
