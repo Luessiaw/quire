@@ -29,7 +29,7 @@ export class CodexThread {
     return new CodexThread(rpc, threadId, cwd);
   }
 
-  async prompt(text: string): Promise<TurnResult> {
+  async prompt(text: string, onStarted?: (turnId: string) => void): Promise<TurnResult> {
     const started = (await this.rpc.request('turn/start', {
       threadId: this.id,
       cwd: this.cwd,
@@ -37,6 +37,7 @@ export class CodexThread {
     })) as { turn: { id: string } };
     const turnId = started.turn.id;
     console.error('[turn] started', turnId);
+    onStarted?.(turnId);
     this.deltas.set(turnId, []);
     return new Promise<TurnResult>((resolve) => {
       this.waiters.set(turnId, resolve);

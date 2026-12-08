@@ -14,6 +14,7 @@ export interface TurnOutcome {
 
 export class CodexRunner {
   private readonly live = new Map<string, CodexThread>();
+  private readonly currentTurns = new Map<string, { threadId: string; turnId: string }>();
   private approvalHandler:
     | ((request: { method: string; params: any }) => Promise<'accept' | 'acceptForSession' | 'decline' | 'cancel'>)
     | undefined;
@@ -45,6 +46,16 @@ export class CodexRunner {
       this.rpc.respond(message.id, { decision });
     } catch {
       this.rpc.respond(message.id, { decision: 'decline' });
+    }
+  }
+
+  async interrupt(sessionId: string): Promise<void> {
+    const current = this.currentTurns.get(sessionId);
+    if (!current) return;
+    try {
+      await this.rpc.request('turn/interrupt', { threadId: current.threadId, turnId: current.turnId });
+    } catch {
+      // Cancellation is best effort; the turn may already have settled.
     }
   }
 
@@ -89,7 +100,8 @@ export class CodexRunner {
       if (parsed.delta !== undefined) onDelta?.(parsed.delta, Date.now());
       for (const event of parsed.events) onEvent?.(event);
     });
-    const result = await thread.prompt(text);
+    const result = await thread.prompt(text, (turnId) => this.currentTurns.set(sessionId, { threadId: thread.id, turnId }));
+    this.currentTurns.delete(sessionId);
     events.push(...projector.finish(result, this.options));
     return { threadId: thread.id, turnId: result.turnId, status: result.status, text: result.text, events };
   }

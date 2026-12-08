@@ -73,6 +73,7 @@ class CodexAgent {
   }
 
   cancel(): void {
+    void this.runner.interrupt(this.id);
     this.queue.length = 0;
     this.inbox.nextTurn.length = 0;
     this.inbox.nextStep.length = 0;
