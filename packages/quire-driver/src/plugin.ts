@@ -101,7 +101,10 @@ class CodexAgent {
 export class QuireFactory {
   private runnerPromise: Promise<CodexRunner> | undefined;
 
-  constructor(private readonly options: QuirePluginOptions = {}) {}
+  constructor(
+    private readonly options: QuirePluginOptions = {},
+    private readonly ctx?: any,
+  ) {}
 
   private async runner(): Promise<CodexRunner> {
     if (this.options.runnerFactory) return this.options.runnerFactory();
@@ -124,12 +127,12 @@ export class QuireFactory {
 
   async createAgent(ownerCtx: any, options: AnyRecord): Promise<{ agent: CodexAgent; dispose(): Promise<void> }> {
     const cwd = options.meta?.cwd ?? process.cwd();
-    const session = ownerCtx.sessions.create(options.sessionId, { meta: { cwd } });
+    const session = this.ctx.sessions.create(options.sessionId, { meta: { cwd } });
     const runner = await this.runner();
     await runner.create(options.sessionId, cwd);
     const agent = new CodexAgent(options.sessionId, session, runner, ownerCtx, options.agentOptions ?? {});
-    const detach = ownerCtx.agents?.enter?.(agent, options.parentAgent);
-    await ownerCtx.agents?.announce?.(agent, 'startup');
+    const detach = this.ctx.agents?.enter?.(agent, options.parentAgent);
+    await this.ctx.agents?.announce?.(agent, 'startup');
     const dispose = async () => { agent.cancel(); await detach?.(); };
     return { agent, dispose };
   }
@@ -137,11 +140,11 @@ export class QuireFactory {
   async resume(ownerCtx: any, options: AnyRecord): Promise<{ agent: CodexAgent; dispose(): Promise<void> }> {
     const runner = await this.runner();
     const binding = await runner.resume(options.sessionId);
-    const session = ownerCtx.sessions.get(options.sessionId);
+    const session = this.ctx.sessions.get(options.sessionId);
     if (!session) throw new Error(`session ${options.sessionId} not found`);
     const agent = new CodexAgent(options.sessionId, session, runner, ownerCtx, options.agentOptions ?? {});
-    const detach = ownerCtx.agents?.enter?.(agent, options.parentAgent);
-    await ownerCtx.agents?.announce?.(agent, 'startup');
+    const detach = this.ctx.agents?.enter?.(agent, options.parentAgent);
+    await this.ctx.agents?.announce?.(agent, 'startup');
     return { agent, dispose: async () => { agent.cancel(); await detach?.(); } };
   }
 }
@@ -149,6 +152,6 @@ export class QuireFactory {
 export const inject = ['agents', 'sessions'];
 
 export function apply(ctx: any, options: QuirePluginOptions = {}): void {
-  const factory = new QuireFactory(options);
+  const factory = new QuireFactory(options, ctx);
   ctx.effect(() => ctx.agents.setFactory(factory), 'quire-driver.setFactory()');
 }
