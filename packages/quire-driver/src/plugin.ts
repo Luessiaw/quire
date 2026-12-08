@@ -87,6 +87,14 @@ class CodexAgent {
     return task(new AbortController().signal);
   }
 
+  private appendEvent(event: { type: string; data: any }): void {
+    if (event.type === 'assistant/message' || event.type === 'tool/call' || event.type === 'tool/result') {
+      this.session.append(event.type, event.data, { surfaceOp: 'append' });
+    } else {
+      this.session.append(event.type, event.data);
+    }
+  }
+
   private async run(): Promise<void> {
     if (this.started) return;
     this.started = true;
@@ -114,12 +122,11 @@ class CodexAgent {
               chunk: { type: 'text-delta', text: delta },
             },
           });
-        });
+        }, (event) => this.appendEvent(event));
         let assistantSeq: number | undefined;
         for (const event of outcome.events) {
           if (event.type === 'turn/start' || event.type === 'step/start') continue;
-          if (event.type === 'assistant/message') this.session.append(event.type, event.data, { surfaceOp: 'append' });
-          else this.session.append(event.type, event.data);
+          this.appendEvent(event);
           if (event.type === 'assistant/message') assistantSeq = (this.session as any).seq - 1;
         }
         this.ctx.emit('agent/assistant-stream', {

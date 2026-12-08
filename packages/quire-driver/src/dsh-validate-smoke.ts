@@ -2,6 +2,9 @@ import { TurnProjector } from './dsh-events.ts';
 
 const projector = new TurnProjector('thread-1', 1, { provider: 'codex', model: 'gpt-test' });
 const events = [...projector.start()];
+events.push(...projector.ingest({ method: 'item/started', params: { threadId: 'thread-1', item: { type: 'commandExecution', id: 'cmd-1', command: 'pwd', cwd: '/work' } } }).events);
+projector.ingest({ method: 'item/commandExecution/outputDelta', params: { threadId: 'thread-1', itemId: 'cmd-1', delta: '/work\n' } });
+events.push(...projector.ingest({ method: 'item/completed', params: { threadId: 'thread-1', item: { type: 'commandExecution', id: 'cmd-1', exitCode: 0 } } }).events);
 projector.ingest({ method: 'item/agentMessage/delta', params: { threadId: 'thread-1', delta: 'pong' } });
 events.push(...projector.finish({ turnId: 'turn-1', status: 'completed', text: 'pong' }));
 

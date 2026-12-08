@@ -68,7 +68,7 @@ export class CodexRunner {
     return { threadId: binding.threadId, cwd: useCwd };
   }
 
-  async turn(sessionId: string, text: string, turnNumber = 1, onDelta?: (delta: string, time: number) => void): Promise<TurnOutcome> {
+  async turn(sessionId: string, text: string, turnNumber = 1, onDelta?: (delta: string, time: number) => void, onEvent?: (event: DshEvent) => void): Promise<TurnOutcome> {
     const binding = this.map.get(sessionId);
     if (!binding) throw new Error(`no thread for session ${sessionId}`);
     const thread = this.live.get(sessionId)
@@ -77,8 +77,9 @@ export class CodexRunner {
     const projector = new TurnProjector(thread.id, turnNumber, this.options);
     const events = [...projector.start()];
     this.rpc.onNotification((message) => {
-      const delta = projector.ingest(message);
-      if (delta !== undefined) onDelta?.(delta, Date.now());
+      const parsed = projector.ingest(message);
+      if (parsed.delta !== undefined) onDelta?.(parsed.delta, Date.now());
+      for (const event of parsed.events) onEvent?.(event);
     });
     const result = await thread.prompt(text);
     events.push(...projector.finish(result, this.options));

@@ -26,6 +26,7 @@ export class TurnProjector {
   private readonly turn: number;
   private readonly step: number;
   private readonly deltas: string[] = [];
+  private readonly tools = new Map<string, { command?: string; cwd?: string; output: string; started: boolean }>();
   private readonly times: number[] = [];
 
   constructor(
@@ -44,14 +45,59 @@ export class TurnProjector {
     ];
   }
 
-  ingest(notification: RpcNotification): string | undefined {
+  ingest(notification: RpcNotification): { delta?: string; events: DshEvent[] } {
     const params = notification.params as any;
-    if (params?.threadId !== this.threadId) return undefined;
-    if (notification.method !== 'item/agentMessage/delta') return undefined;
-    if (typeof params.delta !== 'string' || params.delta.length === 0) return undefined;
-    this.deltas.push(params.delta);
-    this.times.push(Date.now());
-    return params.delta;
+    if (params?.threadId !== this.threadId) return { events: [] };
+    if (notification.method === 'item/agentMessage/delta') {
+      if (typeof params.delta !== 'string' || params.delta.length === 0) return { events: [] };
+      this.deltas.push(params.delta);
+      this.times.push(Date.now());
+      return { delta: params.delta, events: [] };
+    }
+    if (notification.method === 'item/started' && params.item?.type === 'commandExecution') {
+      const item = params.item;
+      this.tools.set(item.id, { command: item.command, cwd: item.cwd, output: '', started: true });
+      return {
+        events: [{
+          type: 'tool/call',
+          data: {
+            turn: this.turn, step: this.step, callId: item.id, name: 'codex.command',
+            arguments: JSON.stringify({ command: item.command, cwd: item.cwd }),
+          },
+        }],
+      };
+    }
+    if (notification.method === 'item/commandExecution/outputDelta') {
+      const tool = this.tools.get(params.itemId);
+      if (tool && typeof params.delta === 'string') tool.output += params.delta;
+      return { events: [] };
+    }
+    if (notification.method === 'item/completed' && params.item?.type === 'commandExecution') {
+      const item = params.item;
+      const tool = this.tools.get(item.id) ?? { output: '', started: true };
+      const output = tool.output || item.aggregatedOutput || '';
+      const exitCode = typeof item.exitCode === 'number' ? item.exitCode : undefined;
+      const message = {
+        id: `msg_codex_tool_${item.id}`,
+        role: 'tool' as const,
+        content: output ? [{ type: 'text' as const, text: output }] : [],
+        source: { kind: 'tool' as const, callId: item.id },
+        toolCallId: item.id,
+        ...(exitCode !== undefined && exitCode !== 0 ? { isError: true } : {}),
+      };
+      return {
+        events: [{
+          type: 'tool/result',
+          data: {
+            turn: this.turn, step: this.step, message,
+            ...(exitCode !== undefined && exitCode !== 0
+              ? { error: { name: 'CodexCommand', code: `EXIT_${exitCode}`, reason: `exit ${exitCode}` } }
+              : {}),
+          },
+        }],
+      };
+    }
+    return { events: [] };
   }
 
   finish(result: TurnResult, options: { model?: string; provider?: string } = {}): DshEvent[] {
