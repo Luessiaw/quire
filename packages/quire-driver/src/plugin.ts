@@ -146,6 +146,8 @@ export class QuireFactory {
   }
 }
 
+export const inject = ['agents', 'sessions'];
+
 export function apply(ctx: any, options: QuirePluginOptions = {}): void {
   const factory = new QuireFactory(options);
   ctx.effect(() => ctx.agents.setFactory(factory), 'quire-driver.setFactory()');
