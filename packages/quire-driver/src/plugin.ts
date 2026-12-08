@@ -38,6 +38,16 @@ class CodexAgent {
     this.session = session;
     this.ctx = ownerCtx;
     this.options = options;
+    runner.onApproval?.(async ({ method, params }) => {
+      const approval = this.ctx.get?.('approval');
+      if (!approval) return 'decline';
+      const outcome = await approval.request({
+        agent: this,
+        toolName: method === 'item/fileChange/requestApproval' ? 'codex.fileChange' : 'codex.command',
+        reason: params?.reason,
+      });
+      return outcome === 'allowed-once' ? 'accept' : outcome === 'cancelled' ? 'cancel' : 'decline';
+    });
   }
 
   followup(message: any): void {
@@ -88,6 +98,8 @@ class CodexAgent {
           ? message.content.filter((block: any) => block.type === 'text').map((block: any) => block.text).join('')
           : String(message);
         const turn = ++this.turnNumber;
+        this.session.append('turn/start', { turn });
+        this.session.append('step/start', { turn, step: 1 });
         const attemptId = `attempt_${turn}`;
         this.ctx.emit('agent/assistant-stream', {
           agent: this,
@@ -105,6 +117,7 @@ class CodexAgent {
         });
         let assistantSeq: number | undefined;
         for (const event of outcome.events) {
+          if (event.type === 'turn/start' || event.type === 'step/start') continue;
           if (event.type === 'assistant/message') this.session.append(event.type, event.data, { surfaceOp: 'append' });
           else this.session.append(event.type, event.data);
           if (event.type === 'assistant/message') assistantSeq = (this.session as any).seq - 1;

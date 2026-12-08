@@ -14,12 +14,39 @@ export interface TurnOutcome {
 
 export class CodexRunner {
   private readonly live = new Map<string, CodexThread>();
+  private approvalHandler:
+    | ((request: { method: string; params: any }) => Promise<'accept' | 'acceptForSession' | 'decline' | 'cancel'>)
+    | undefined;
 
   constructor(
     private readonly rpc: JsonRpcClient,
     private readonly map: ThreadMap,
     private readonly options: { provider?: string; model?: string } = {},
-  ) {}
+  ) {
+    rpc.onRequest((message) => { void this.handleRequest(message); });
+  }
+
+  onApproval(handler: (request: { method: string; params: any }) => Promise<'accept' | 'acceptForSession' | 'decline' | 'cancel'>): void {
+    this.approvalHandler = handler;
+  }
+
+  private async handleRequest(message: { id: number | string; method: string; params?: any }): Promise<void> {
+    if (message.method !== 'item/commandExecution/requestApproval'
+      && message.method !== 'item/fileChange/requestApproval') {
+      this.rpc.reject(message.id, -32601, `unsupported request ${message.method}`);
+      return;
+    }
+    if (!this.approvalHandler) {
+      this.rpc.respond(message.id, { decision: 'decline' });
+      return;
+    }
+    try {
+      const decision = await this.approvalHandler({ method: message.method, params: message.params });
+      this.rpc.respond(message.id, { decision });
+    } catch {
+      this.rpc.respond(message.id, { decision: 'decline' });
+    }
+  }
 
   close(): void {
     this.rpc.close();

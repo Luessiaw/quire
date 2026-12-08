@@ -49,6 +49,14 @@ export class JsonRpcClient {
     });
   }
 
+  respond(id: number | string, result: unknown): void {
+    this.write({ jsonrpc: '2.0', id, result });
+  }
+
+  reject(id: number | string, code: number, message: string): void {
+    this.write({ jsonrpc: '2.0', id, error: { code, message } });
+  }
+
   notify(method: string, params?: unknown): void {
     this.write({ jsonrpc: '2.0', method, params });
   }
