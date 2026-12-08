@@ -7,6 +7,15 @@ Quire 是一个 **Codex 的网页工作台**：前端与交互规则取自
 > Based on DeepSeek Harness 0.2.1-rc.5. This is a **vendored snapshot**:
 > Quire does not track DSH upstream.
 
+## 构建
+
+```bash
+bash scripts/build.sh
+```
+
+只构建 client libs 与 web，不调用 DSH 根构建、不需要 native/desktop/Electron。
+依赖仍从 npm 安装；DSH 源码已在 `vendor/dsh`，不需要额外下载。
+
 ## 状态
 
 早期开发中：仓库骨架与驱动包，尚未可用。当前生产前端是另一个项目，不在本仓库。
