@@ -19,6 +19,6 @@ COMMIT=$(sed -n 's/^commit: //p' PIN | head -1)
 [ -n "$COMMIT" ] || { echo "PIN has no commit" >&2; exit 1; }
 
 echo "==> build DSH (commit $COMMIT)"
-DSH_CLIENT_COMMIT_HASH="$COMMIT" "$PNPM" run build
+DSH_CLIENT_COMMIT_HASH="$COMMIT" "$PNPM" run build --scope artifacts
 
 echo "==> done: $V/apps/web/dist"
