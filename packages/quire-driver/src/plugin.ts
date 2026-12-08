@@ -87,11 +87,37 @@ class CodexAgent {
         const text = Array.isArray(message.content)
           ? message.content.filter((block: any) => block.type === 'text').map((block: any) => block.text).join('')
           : String(message);
-        const outcome = await this.runner.turn(this.id, text, ++this.turnNumber);
+        const turn = ++this.turnNumber;
+        const attemptId = `attempt_${turn}`;
+        this.ctx.emit('agent/assistant-stream', {
+          agent: this,
+          frame: { type: 'start', attemptId, revision: 1, turn, step: 1 },
+        });
+        let chunkIndex = 0;
+        const outcome = await this.runner.turn(this.id, text, turn, (delta, time) => {
+          this.ctx.emit('agent/assistant-stream', {
+            agent: this,
+            frame: {
+              type: 'chunk', attemptId, revision: 1, index: chunkIndex++, time,
+              chunk: { type: 'text-delta', text: delta },
+            },
+          });
+        });
+        let assistantSeq: number | undefined;
         for (const event of outcome.events) {
           if (event.type === 'assistant/message') this.session.append(event.type, event.data, { surfaceOp: 'append' });
           else this.session.append(event.type, event.data);
+          if (event.type === 'assistant/message') assistantSeq = (this.session as any).seq - 1;
         }
+        this.ctx.emit('agent/assistant-stream', {
+          agent: this,
+          frame: {
+            type: 'end', attemptId, revision: 1, index: chunkIndex,
+            outcome: assistantSeq === undefined
+              ? { kind: 'abandoned' }
+              : { kind: 'committed', eventType: 'assistant/message', seq: assistantSeq },
+          },
+        });
       }
     } finally {
       this.status = 'idle';
@@ -140,7 +166,7 @@ export class QuireFactory {
     const session = this.ctx.sessions.create(options.sessionId, { meta: { cwd } });
     const runner = await this.runner();
     await runner.create(options.sessionId, cwd);
-    const agent = new CodexAgent(options.sessionId, session, runner, ownerCtx, options.agentOptions ?? {});
+    const agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
     const detach = this.ctx.agents?.enter?.(agent, options.parentAgent);
     await this.ctx.agents?.announce?.(agent, 'startup');
     const dispose = async () => { agent.cancel(); await detach?.(); };
@@ -152,7 +178,7 @@ export class QuireFactory {
     const binding = await runner.resume(options.sessionId);
     const session = this.ctx.sessions.get(options.sessionId);
     if (!session) throw new Error(`session ${options.sessionId} not found`);
-    const agent = new CodexAgent(options.sessionId, session, runner, ownerCtx, options.agentOptions ?? {});
+    const agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
     const detach = this.ctx.agents?.enter?.(agent, options.parentAgent);
     await this.ctx.agents?.announce?.(agent, 'startup');
     return { agent, dispose: async () => { agent.cancel(); await detach?.(); } };

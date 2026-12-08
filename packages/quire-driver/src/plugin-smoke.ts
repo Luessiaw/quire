@@ -25,7 +25,8 @@ const fakeRunner = {
   },
 } as unknown as CodexRunner;
 
-const factory = new QuireFactory({ runnerFactory: async () => fakeRunner });
+const factoryCtx = { sessions: ownerCtx.sessions, agents: { enter() {}, async announce() {} }, emit() {} };
+const factory = new QuireFactory({ runnerFactory: async () => fakeRunner }, factoryCtx);
 const { agent } = await factory.createAgent(ownerCtx, {
   sessionId: 'session-1',
   meta: { cwd: '/work' },

@@ -44,13 +44,14 @@ export class TurnProjector {
     ];
   }
 
-  ingest(notification: RpcNotification): void {
+  ingest(notification: RpcNotification): string | undefined {
     const params = notification.params as any;
-    if (params?.threadId !== this.threadId) return;
-    if (notification.method !== 'item/agentMessage/delta') return;
-    if (typeof params.delta !== 'string' || params.delta.length === 0) return;
+    if (params?.threadId !== this.threadId) return undefined;
+    if (notification.method !== 'item/agentMessage/delta') return undefined;
+    if (typeof params.delta !== 'string' || params.delta.length === 0) return undefined;
     this.deltas.push(params.delta);
     this.times.push(Date.now());
+    return params.delta;
   }
 
   finish(result: TurnResult, options: { model?: string; provider?: string } = {}): DshEvent[] {
