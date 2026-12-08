@@ -24,6 +24,11 @@ export class CodexThread {
     return new CodexThread(rpc, started.thread.id, cwd);
   }
 
+  static async resume(rpc: JsonRpcClient, threadId: string, cwd: string): Promise<CodexThread> {
+    await rpc.request('thread/resume', { threadId });
+    return new CodexThread(rpc, threadId, cwd);
+  }
+
   async prompt(text: string): Promise<TurnResult> {
     const started = (await this.rpc.request('turn/start', {
       threadId: this.id,
