@@ -89,8 +89,8 @@ export class CodexRunner {
     this.rpc.close();
   }
 
-  async create(sessionId: string, cwd: string): Promise<{ threadId: string }> {
-    const thread = await CodexThread.start(this.rpc, cwd);
+  async create(sessionId: string, cwd: string, settings: { model?: string; reasoningEffort?: string } = {}): Promise<{ threadId: string }> {
+    const thread = await CodexThread.start(this.rpc, cwd, settings);
     this.live.set(sessionId, thread);
     this.map.set(sessionId, { threadId: thread.id, cwd });
     return { threadId: thread.id };

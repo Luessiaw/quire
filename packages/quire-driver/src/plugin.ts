@@ -193,7 +193,10 @@ export class QuireFactory {
     const cwd = options.meta?.cwd ?? process.cwd();
     const session = this.ctx.sessions.create(options.sessionId, { meta: { cwd } });
     const runner = await this.runner();
-    await runner.create(options.sessionId, cwd);
+    await runner.create(options.sessionId, cwd, {
+      model: options.agentOptions?.model,
+      reasoningEffort: options.agentOptions?.reasoningEffort,
+    });
     const agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
     const detach = this.ctx.agents?.enter?.(agent, options.parentAgent);
     await this.ctx.agents?.announce?.(agent, 'startup');

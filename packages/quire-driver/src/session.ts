@@ -19,8 +19,18 @@ export class CodexThread {
     rpc.onNotification((message) => this.consume(message));
   }
 
-  static async start(rpc: JsonRpcClient, cwd: string): Promise<CodexThread> {
-    const started = (await rpc.request('thread/start', { cwd, approvalPolicy: 'on-request', sandbox: 'workspace-write' })) as { thread: { id: string } };
+  static async start(
+    rpc: JsonRpcClient,
+    cwd: string,
+    settings: { model?: string; reasoningEffort?: string } = {},
+  ): Promise<CodexThread> {
+    const started = (await rpc.request('thread/start', {
+      cwd,
+      approvalPolicy: 'on-request',
+      sandbox: 'workspace-write',
+      ...(settings.model ? { model: settings.model } : {}),
+      ...(settings.reasoningEffort ? { config: { model_reasoning_effort: settings.reasoningEffort } } : {}),
+    })) as { thread: { id: string } };
     return new CodexThread(rpc, started.thread.id, cwd);
   }
 
