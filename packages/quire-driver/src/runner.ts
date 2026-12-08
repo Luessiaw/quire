@@ -21,6 +21,10 @@ export class CodexRunner {
     private readonly options: { provider?: string; model?: string } = {},
   ) {}
 
+  close(): void {
+    this.rpc.close();
+  }
+
   async create(sessionId: string, cwd: string): Promise<{ threadId: string }> {
     const thread = await CodexThread.start(this.rpc, cwd);
     this.live.set(sessionId, thread);

@@ -103,6 +103,7 @@ class CodexAgent {
 
 export class QuireFactory {
   private runnerPromise: Promise<CodexRunner> | undefined;
+  private activeRunner: CodexRunner | undefined;
 
   constructor(
     private readonly options: QuirePluginOptions = {},
@@ -125,7 +126,13 @@ export class QuireFactory {
       const map = new ThreadMap(this.options.mapFile ?? `${home}/threads.json`);
       return new Runner(rpc, map, { provider: this.options.provider, model: this.options.model });
     })();
-    return this.runnerPromise;
+    const runner = await this.runnerPromise;
+    this.activeRunner = runner;
+    return runner;
+  }
+
+  close(): void {
+    this.activeRunner?.close();
   }
 
   async createAgent(ownerCtx: any, options: AnyRecord): Promise<{ agent: CodexAgent; dispose(): Promise<void> }> {
@@ -157,4 +164,5 @@ export const inject = ['agents', 'sessions'];
 export function apply(ctx: any, options: QuirePluginOptions = {}): void {
   const factory = new QuireFactory(options, ctx);
   ctx.effect(() => ctx.agents.setFactory(factory), 'quire-driver.setFactory()');
+  ctx.effect(() => () => factory.close(), 'quire-driver.codexProcess()');
 }
