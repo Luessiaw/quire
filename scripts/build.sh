@@ -26,6 +26,9 @@ import json, re
 s = open('tsconfig.client.json', encoding='utf-8').read()
 s = re.sub(r'//.*', '', s)
 refs = [r['path'] for r in json.loads(s).get('references', []) if 'apps/desktop' not in r['path']]
+extra = './packages/experimental/webworker-runtime'
+if extra not in refs:
+    refs.insert(refs.index('./apps/web'), extra)
 print('\n'.join(refs))
 PY
 ./node_modules/.bin/tsc -b $(tr '\n' ' ' < /tmp/quire-client-refs.txt)
