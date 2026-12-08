@@ -59,12 +59,30 @@ export class CodexRunner {
     }
   }
 
-  async models(): Promise<Array<{ id: string; name?: string; description?: string }>> {
-    const result = (await this.rpc.request('model/list', {})) as any;
+  async models(): Promise<Array<{
+    id: string;
+    name?: string;
+    description?: string;
+    reasoning?: { efforts: Array<{ id: string; name: string }>; defaultEffort?: string };
+  }>> {
+    const result = (await this.rpc.request('model/list', { limit: 100 })) as any;
     const list = Array.isArray(result) ? result : result?.data ?? result?.models ?? [];
     return list
-      .filter((item: any) => typeof item?.id === 'string')
-      .map((item: any) => ({ id: item.id, name: item.displayName ?? item.name, description: item.description }));
+      .filter((item: any) => typeof (item?.model ?? item?.id) === 'string')
+      .map((item: any) => {
+        const efforts = (item.supportedReasoningEfforts ?? []).map((effort: any) => ({
+          id: effort.reasoningEffort,
+          name: effort.reasoningEffort.charAt(0).toUpperCase() + effort.reasoningEffort.slice(1),
+        }));
+        return {
+          id: item.model ?? item.id,
+          name: item.displayName ?? item.name,
+          description: item.description,
+          reasoning: efforts.length > 0
+            ? { efforts, defaultEffort: item.defaultReasoningEffort ?? efforts[0]?.id }
+            : undefined,
+        };
+      });
   }
 
   close(): void {

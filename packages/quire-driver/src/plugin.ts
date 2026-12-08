@@ -181,7 +181,7 @@ export class QuireFactory {
     return runner;
   }
 
-  async models(): Promise<Array<{ id: string; name?: string; description?: string }>> {
+  async models(): Promise<Array<{ id: string; name?: string; description?: string; reasoning?: { efforts: Array<{ id: string; name: string }>; defaultEffort?: string } }>> {
     return (await this.runner()).models();
   }
 
@@ -226,10 +226,18 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
     imageRequestTarget: () => ({ width: 0, height: 0, maxBytes: 0 }),
     async listModels() {
       const models = await factory.models();
-      return models.map((model) => ({ provider: 'codex', id: model.id, name: model.name ?? model.id }));
+      return models.map((model) => ({
+        provider: 'codex', id: model.id, name: model.name ?? model.id,
+        ...(model.reasoning ? { reasoning: model.reasoning } : {}),
+      }));
     },
     async resolveModel(provider: string, model: string) {
-      return { provider, id: model, name: model };
+      const models = await factory.models();
+      const found = models.find((entry) => entry.id === model);
+      return {
+        provider, id: model, name: found?.name ?? model,
+        ...(found?.reasoning ? { reasoning: found.reasoning } : {}),
+      };
     },
     async prepareCall(provider: string, model: string) {
       return {
