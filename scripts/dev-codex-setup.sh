@@ -69,6 +69,8 @@ cat > "$DEST/quire-hide.yml" <<'YAML'
   disabled: true
 - id: ui-plugin-manager
   disabled: true
+- id: ui-entry-customization
+  disabled: true
 - id: ui-sidebar-terminal
   disabled: true
 - id: ui-sidebar-browser
