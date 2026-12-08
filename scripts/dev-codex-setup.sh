@@ -46,6 +46,19 @@ echo "==> build Quire driver"
 cd "$DEST/packages/quire-driver"
 "$DEST/vendor/dsh/node_modules/.bin/tsc" -p tsconfig.build.json
 
+if [ "${QUIRE_MODE:-headless}" = "resume" ]; then
+  echo "==> resume smoke"
+  cd "$DEST/packages/quire-driver"
+  exec env \
+    HOME=/var/lib/codex/home \
+    CODEX_HOME="$CODEX_HOME_DIR" \
+    HTTP_PROXY=http://127.0.0.1:7890 \
+    HTTPS_PROXY=http://127.0.0.1:7890 \
+    ALL_PROXY=http://127.0.0.1:7890 \
+    NO_PROXY=localhost,127.0.0.1,::1 \
+    /opt/codex-web/runtime/node dist/resume-smoke.js
+fi
+
 if [ "${QUIRE_MODE:-headless}" = "web" ]; then
   echo "==> web server"
   cd "$DEST/vendor/dsh"
