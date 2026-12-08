@@ -13,8 +13,9 @@ Quire 是一个 **Codex 的网页工作台**：前端与交互规则取自
 bash scripts/build.sh
 ```
 
-只构建 client libs 与 web，不调用 DSH 根构建、不需要 native/desktop/Electron。
-依赖仍从 npm 安装；DSH 源码已在 `vendor/dsh`，不需要额外下载。
+DSH 源码已在 `vendor/dsh`（固定 `b830ec9`），不需要再下载 DSH。
+脚本按锁文件安装 npm 依赖，然后调用 DSH 官方构建；需要 Node 24、pnpm、
+C 编译器（native addon）与可下载的 Electron 依赖。
 
 ## 状态
 
