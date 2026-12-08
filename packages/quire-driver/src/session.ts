@@ -1,0 +1,61 @@
+import type { JsonRpcClient, RpcNotification } from './rpc.ts';
+
+export interface TurnResult {
+  turnId: string;
+  status: string;
+  text: string;
+  error?: string;
+}
+
+export class CodexThread {
+  private readonly deltas = new Map<string, string[]>();
+  private readonly waiters = new Map<string, (result: TurnResult) => void>();
+
+  constructor(
+    private readonly rpc: JsonRpcClient,
+    readonly id: string,
+    readonly cwd: string,
+  ) {
+    rpc.onNotification((message) => this.consume(message));
+  }
+
+  static async start(rpc: JsonRpcClient, cwd: string): Promise<CodexThread> {
+    const started = (await rpc.request('thread/start', { cwd })) as { thread: { id: string } };
+    return new CodexThread(rpc, started.thread.id, cwd);
+  }
+
+  async prompt(text: string): Promise<TurnResult> {
+    const started = (await this.rpc.request('turn/start', {
+      threadId: this.id,
+      cwd: this.cwd,
+      input: [{ type: 'text', text, text_elements: [] }],
+    })) as { turn: { id: string } };
+    const turnId = started.turn.id;
+    this.deltas.set(turnId, []);
+    return new Promise<TurnResult>((resolve) => {
+      this.waiters.set(turnId, resolve);
+    });
+  }
+
+  private consume(message: RpcNotification): void {
+    const params = message.params as any;
+    if (params?.threadId !== this.id) return;
+    if (message.method === 'item/agentMessage/delta') {
+      const chunks = this.deltas.get(params.turnId) ?? [];
+      chunks.push(params.delta);
+      this.deltas.set(params.turnId, chunks);
+      return;
+    }
+    if (message.method === 'turn/completed') {
+      const waiter = this.waiters.get(params.turn.id);
+      if (!waiter) return;
+      this.waiters.delete(params.turn.id);
+      waiter({
+        turnId: params.turn.id,
+        status: params.turn.status,
+        text: (this.deltas.get(params.turn.id) ?? []).join(''),
+        error: params.turn.error?.message,
+      });
+    }
+  }
+}
