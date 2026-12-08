@@ -4,6 +4,7 @@ const projector = new TurnProjector('thread-1', 1, { provider: 'codex', model: '
 const events = [...projector.start()];
 events.push(...projector.ingest({ method: 'item/started', params: { threadId: 'thread-1', item: { type: 'commandExecution', id: 'cmd-1', command: 'pwd', cwd: '/work' } } }).events);
 projector.ingest({ method: 'item/commandExecution/outputDelta', params: { threadId: 'thread-1', itemId: 'cmd-1', delta: '/work\n' } });
+projector.ingest({ method: 'thread/tokenUsage/updated', params: { threadId: 'thread-1', turnId: 'turn-1', tokenUsage: { last: { inputTokens: 1000, cachedInputTokens: 800, cacheWriteInputTokens: 50, outputTokens: 20, reasoningOutputTokens: 5, totalTokens: 875 } } } });
 events.push(...projector.ingest({ method: 'item/completed', params: { threadId: 'thread-1', item: { type: 'commandExecution', id: 'cmd-1', exitCode: 0 } } }).events);
 projector.ingest({ method: 'item/agentMessage/delta', params: { threadId: 'thread-1', delta: 'po' } });
 projector.ingest({ method: 'item/agentMessage/delta', params: { threadId: 'thread-1', delta: 'ng' } });
@@ -15,4 +16,7 @@ const message = assistant.data.message as any;
 if (message.content[0]?.text !== 'pong') throw new Error('text mismatch');
 if (!events.some((event) => event.type === 'tool/call')) throw new Error('missing tool/call');
 if (!events.some((event) => event.type === 'tool/result')) throw new Error('missing tool/result');
+const assistantEvent = events.find((event) => event.type === 'assistant/message');
+const usage = assistantEvent?.data.usage as any;
+if (usage?.inputTokens !== 150 || usage?.cacheReadTokens !== 800 || usage?.outputTokens !== 20) throw new Error('usage mismatch');
 console.log('dsh-events: ok');

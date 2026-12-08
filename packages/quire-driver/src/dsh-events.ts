@@ -27,6 +27,7 @@ export class TurnProjector {
   private readonly step: number;
   private readonly deltas: string[] = [];
   private readonly tools = new Map<string, { command?: string; cwd?: string; output: string; started: boolean }>();
+  private readonly usages = new Map<string, Record<string, number | undefined>>();
   private readonly times: number[] = [];
 
   constructor(
@@ -66,6 +67,20 @@ export class TurnProjector {
           },
         }],
       };
+    }
+    if (notification.method === 'thread/tokenUsage/updated') {
+      const usage = params.tokenUsage?.last ?? params.tokenUsage?.total;
+      if (usage && typeof usage === 'object') {
+        this.usages.set(params.turnId, {
+          inputTokens: usage.inputTokens,
+          cachedInputTokens: usage.cachedInputTokens,
+          cacheWriteInputTokens: usage.cacheWriteInputTokens,
+          outputTokens: usage.outputTokens,
+          reasoningOutputTokens: usage.reasoningOutputTokens,
+          totalTokens: usage.totalTokens,
+        });
+      }
+      return { events: [] };
     }
     if (notification.method === 'item/commandExecution/outputDelta') {
       const tool = this.tools.get(params.itemId);
@@ -119,6 +134,20 @@ export class TurnProjector {
       content: text ? [{ type: 'text' as const, text }] : [],
       source: { kind: 'model' as const, provider, model },
     };
+    const raw = this.usages.get(result.turnId);
+    const cached = raw?.cachedInputTokens ?? 0;
+    const cacheWrite = raw?.cacheWriteInputTokens ?? 0;
+    const input = Math.max(0, (raw?.inputTokens ?? 0) - cached - cacheWrite);
+    const usage = raw
+      ? {
+        inputTokens: input,
+        outputTokens: raw.outputTokens ?? 0,
+        ...(cached > 0 ? { cacheReadTokens: cached } : {}),
+        ...(cacheWrite > 0 ? { cacheWriteTokens: cacheWrite } : {}),
+        ...(raw.reasoningOutputTokens ? { reasoningTokens: raw.reasoningOutputTokens } : {}),
+        ...(raw.totalTokens !== undefined ? { totalTokens: raw.totalTokens } : {}),
+      }
+      : undefined;
     const events: DshEvent[] = [
       {
         type: 'assistant/message',
@@ -127,6 +156,7 @@ export class TurnProjector {
           step: this.step,
           message,
           stream,
+          ...(usage === undefined ? {} : { usage }),
           ...(result.status === 'completed' ? {} : { interrupted: true as const }),
         },
       },
