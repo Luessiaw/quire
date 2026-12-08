@@ -186,6 +186,10 @@ export class QuireFactory {
     return runner;
   }
 
+  async rateLimits(): Promise<unknown> {
+    return (await this.runner()).rateLimits();
+  }
+
   async models(): Promise<Array<{ id: string; name?: string; description?: string; reasoning?: { efforts: Array<{ id: string; name: string }>; defaultEffort?: string } }>> {
     return (await this.runner()).models();
   }
@@ -227,6 +231,31 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
   const factory = new QuireFactory(options, ctx);
   ctx.effect(() => ctx.agents.setFactory(factory), 'quire-driver.setFactory()');
   ctx.effect(() => () => factory.close(), 'quire-driver.codexProcess()');
+  ctx.inject?.(['webServer'], (scope: any) => {
+    const web = scope.webServer;
+    scope.effect(() => web.register({
+      kind: 'exact',
+      path: '/quire/quota',
+      handler: async (_req: any, res: any) => {
+        try {
+          const limits = await factory.rateLimits();
+          res.setHeader('content-type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(limits));
+        } catch (error) {
+          res.statusCode = 502;
+          res.end(JSON.stringify({ error: String(error) }));
+        }
+      },
+    }), 'quire-driver.quotaRoute()');
+    scope.on('webserver/index-inject', (table: any[]) => {
+      table.push({
+        kind: 'html',
+        placement: 'body',
+        html: `<script>(()=>{const id='quire-quota-badge';const render=(text)=>{let el=document.getElementById(id);if(!el){el=document.createElement('div');el.id=id;el.style.cssText='position:fixed;right:16px;bottom:92px;z-index:60;padding:4px 10px;border-radius:999px;background:rgba(20,20,24,.72);color:#cfd3da;font:12px/1.4 system-ui,sans-serif;pointer-events:none';document.body.appendChild(el);}el.textContent=text;};const update=async()=>{try{const r=await fetch('/quire/quota',{credentials:'same-origin'});if(!r.ok)return;const d=await r.json();const groups=d.rateLimitsByLimitId?Object.values(d.rateLimitsByLimitId):(d.rateLimits?[d.rateLimits]:[]);const g=groups[0];const p=g&&g.primary;if(typeof p?.usedPercent==='number'){render('Codex 额度 '+(100-p.usedPercent).toFixed(0)+'%');}}catch{}};update();setInterval(update,60000);})()</script>`,
+      });
+    });
+  });
+
   ctx.effect(() => ctx.llm.registerAdapter(['codex'], {
     providerInfo: (provider: string) => ({ id: provider, name: 'Codex' }),
     providerRetryPolicy: () => undefined,
