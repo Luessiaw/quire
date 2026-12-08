@@ -26,6 +26,7 @@ class CodexAgent {
   private turnNumber = 0;
   private idleWaiters: Array<() => void> = [];
   private started = false;
+  private selection: { model?: string; reasoningEffort?: string } | undefined;
 
   constructor(
     id: string,
@@ -38,6 +39,10 @@ class CodexAgent {
     this.session = session;
     this.ctx = ownerCtx;
     this.options = options;
+    this.ctx.on?.('session/event', (session: any, event: any) => {
+      if (session !== this.session || event.type !== 'model/selection') return;
+      this.selection = { model: event.data.model, reasoningEffort: event.data.reasoningEffort };
+    });
     runner.onApproval?.(async ({ method, params }) => {
       const approval = this.ctx.get?.('approval');
       if (!approval) return 'decline';
@@ -125,7 +130,7 @@ class CodexAgent {
               chunk: { type: 'text-delta', text: delta },
             },
           });
-        }, (event) => this.appendEvent(event));
+        }, (event) => this.appendEvent(event), this.selection);
         let assistantSeq: number | undefined;
         for (const event of outcome.events) {
           if (event.type === 'turn/start' || event.type === 'step/start') continue;

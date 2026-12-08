@@ -39,11 +39,17 @@ export class CodexThread {
     return new CodexThread(rpc, threadId, cwd);
   }
 
-  async prompt(text: string, onStarted?: (turnId: string) => void): Promise<TurnResult> {
+  async prompt(
+    text: string,
+    onStarted?: (turnId: string) => void,
+    settings: { model?: string; reasoningEffort?: string } = {},
+  ): Promise<TurnResult> {
     const started = (await this.rpc.request('turn/start', {
       threadId: this.id,
       cwd: this.cwd,
       input: [{ type: 'text', text, text_elements: [] }],
+      ...(settings.model ? { model: settings.model } : {}),
+      ...(settings.reasoningEffort ? { effort: settings.reasoningEffort } : {}),
     })) as { turn: { id: string } };
     const turnId = started.turn.id;
     console.error('[turn] started', turnId);
