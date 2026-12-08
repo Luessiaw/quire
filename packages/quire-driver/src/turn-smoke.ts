@@ -6,6 +6,7 @@ const home = process.env.CODEX_HOME ?? '/tmp/quire-smoke-home';
 const child = spawnAppServer(binary, home);
 child.stderr.on('data', (chunk: Buffer) => process.stderr.write(chunk));
 const rpc = new JsonRpcClient(child, 120_000);
+rpc.onNotification((message) => console.error('[notify]', message.method));
 
 const init = await rpc.request('initialize', {
   clientInfo: { name: 'quire', title: 'Quire', version: '0.0.0' },

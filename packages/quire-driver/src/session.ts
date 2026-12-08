@@ -31,6 +31,7 @@ export class CodexThread {
       input: [{ type: 'text', text, text_elements: [] }],
     })) as { turn: { id: string } };
     const turnId = started.turn.id;
+    console.error('[turn] started', turnId);
     this.deltas.set(turnId, []);
     return new Promise<TurnResult>((resolve) => {
       this.waiters.set(turnId, resolve);
