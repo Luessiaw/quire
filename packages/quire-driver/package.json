@@ -6,7 +6,7 @@
   "description": "Translate Codex app-server events into DSH session events",
   "license": "MIT",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
     "check": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
