@@ -8,7 +8,7 @@ const home = process.env.CODEX_HOME ?? '/tmp/quire-smoke-home';
 const child = spawnAppServer(binary, home);
 child.stderr.on('data', (chunk: Buffer) => process.stderr.write(chunk));
 const rpc = new JsonRpcClient(child, 120_000);
-console.error('auth:', existsSync(join(home, 'auth.json')));
+console.error('auth:', existsSync(join(home, '.codex', 'auth.json')) || existsSync(join(home, 'auth.json')));
 rpc.onNotification((message) => console.error('[notify]', message.method, JSON.stringify(message.params).slice(0, 400)));
 
 const init = await rpc.request('initialize', {
