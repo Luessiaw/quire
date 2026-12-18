@@ -51,4 +51,4 @@ QUIRE_MODE=web       # 启动开发 web 服务
 ```
 
 该脚本包含主机特定的 Codex 二进制、监听地址与 public URL；它不是生产部署入口。部署单元
-的固化与真实 Codex 验收仍待 `tasks.csv` 中的 P2/P3 阶段完成。
+的固化与真实 Codex 网页端验收仍未完成，当前状态见 `README.md` 的「状态」章节。

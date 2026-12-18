@@ -21,8 +21,8 @@ C 编译器（native addon）与可下载的 Electron 依赖。
 
 驱动层 MVP 已实现：Codex app-server 的 thread/turn、工具链、审批、取消、resume、
 模型与推理等级、额度与用量均已接入 DSH 会话事件，并通过 fake Codex 集成测试。
-**真实 Codex 端到端验收尚未完成，也还没有生产部署入口**；当前以开发脚本运行，
-生产前端仍是另一个项目。当前阶段与待办见 [`tasks.csv`](tasks.csv)。
+真实 Codex 的 headless 建会话与命令审批闭环已通过；网页端流式显示、交互式审批与
+M1 六步验收尚未完成，也还没有生产部署入口；当前以开发脚本运行，生产前端仍是另一个项目。
 
 开发、类型检查与 fake smoke 的步骤见 [`docs/runbooks/development.md`](docs/runbooks/development.md)；
 文档索引见 [`docs/README.md`](docs/README.md)。
@@ -35,7 +35,6 @@ packages/quire-driver/   协议翻译与生命周期（独立包）
 packages/quire-web/      前端构建与少量适配（待建）
 scripts/                 构建与开发启动脚本
 docs/                    公开文档与索引
-tasks.csv                目标、阶段与验收状态
 ```
 
 ## 与上游的关系

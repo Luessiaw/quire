@@ -12,7 +12,6 @@
 | `scripts/build.sh` | 从 vendor 快照构建 DSH artifacts 与 web 产物 |
 | `scripts/dev-codex-setup.sh` | 开发用启动脚本：同步源码、生成 `quire-patch.yml`/`quire-hide.yml`、构建并运行 headless、resume 或 web 模式 |
 | `docs/` | 项目文档与索引 |
-| `tasks.csv` | 目标、阶段与验收状态 |
 
 ## 协议边界
 
@@ -38,9 +37,14 @@ LLM adapter 接收。驱动包内部分工如下：
 - 提供 `account/rateLimits/read`、`/quire/quota` 路由与输入区额度徽标。
 - 提供 fake Codex 集成测试，覆盖模型目录、额度、turn、工具链、审批与 thread resume。
 
-## 尚未验证
+## 验证状态
 
-- 真实 Codex 二进制下的 headless、resume 与 web 模式端到端验收尚未完成。
-- 真实 Codex 的审批、取消与长时间运行行为尚未留档。
+- 真实 Codex 的 headless 建会话与命令审批闭环已通过；网页端流式显示、交互式审批与
+  M1 六步验收尚未完成。
+- 模型与推理等级已接通；权限三档映射、工具卡 presenter、旧会话读取与 MCP elicitation
+  明确拒绝尚未完成。
+- 取消已实现；真实取消、追加、并发、重启恢复尚未验证。
+- token usage 映射已通过校验；`/quire/quota` 与输入区额度徽标已接，设置页与每条回答后
+  的展示尚未完成。
 - 尚未固化部署入口；开发脚本包含主机特定路径与 Codex 二进制路径。
 - 前端仍由 vendor DSH 加启动 patch 交付，`packages/quire-web` 尚未建立。

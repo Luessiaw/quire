@@ -10,7 +10,7 @@
 | Quire 由哪些部分组成、Codex 与 DSH 的边界在哪 | [`reference/architecture.md`](reference/architecture.md) |
 | 为什么把 DSH 固定为 vendor 快照 | [`decisions/0001-vendored-dsh-snapshot.md`](decisions/0001-vendored-dsh-snapshot.md) |
 | 怎么构建、类型检查、跑 fake smoke、启动开发模式 | [`runbooks/development.md`](runbooks/development.md) |
-| 当前做到哪、下一步是什么 | [`../tasks.csv`](../tasks.csv) |
+| 当前实现范围与尚未验证项 | [`reference/architecture.md`](reference/architecture.md) |
 | 项目总览与状态摘要 | [`../README.md`](../README.md) |
 
 ## 文档一览
