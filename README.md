@@ -19,7 +19,13 @@ C 编译器（native addon）与可下载的 Electron 依赖。
 
 ## 状态
 
-早期开发中：仓库骨架与驱动包，尚未可用。当前生产前端是另一个项目，不在本仓库。
+驱动层 MVP 已实现：Codex app-server 的 thread/turn、工具链、审批、取消、resume、
+模型与推理等级、额度与用量均已接入 DSH 会话事件，并通过 fake Codex 集成测试。
+**真实 Codex 端到端验收尚未完成，也还没有生产部署入口**；当前以开发脚本运行，
+生产前端仍是另一个项目。当前阶段与待办见 [`tasks.csv`](tasks.csv)。
+
+开发、类型检查与 fake smoke 的步骤见 [`docs/runbooks/development.md`](docs/runbooks/development.md)；
+文档索引见 [`docs/README.md`](docs/README.md)。
 
 ## 结构
 
@@ -27,7 +33,9 @@ C 编译器（native addon）与可下载的 Electron 依赖。
 vendor/dsh/              冻结的 DSH 0.2.1-rc.5（b830ec9，见 PIN）
 packages/quire-driver/   协议翻译与生命周期（独立包）
 packages/quire-web/      前端构建与少量适配（待建）
-docs/                    公开文档
+scripts/                 构建与开发启动脚本
+docs/                    公开文档与索引
+tasks.csv                目标、阶段与验收状态
 ```
 
 ## 与上游的关系

@@ -1,0 +1,46 @@
+# Quire 架构
+
+> 类型：参考 · 状态：active · 最后验证：2026-12-19
+> Quire 由 vendor 的 DSH 前端/宿主与 `quire-driver` 组成；驱动把 Codex app-server 协议翻译成 DSH session 事件。
+
+## 组件
+
+| 路径 | 职责 |
+|---|---|
+| `vendor/dsh/` | 冻结的 DSH 0.2.1-rc.5 源码快照，提供网页前端、session、agent、approval 与 LLM adapter 基础设施 |
+| `packages/quire-driver/` | Quire 驱动包：Codex app-server JSON-RPC、thread 映射、事件投影与 DSH 插件接入 |
+| `scripts/build.sh` | 从 vendor 快照构建 DSH artifacts 与 web 产物 |
+| `scripts/dev-codex-setup.sh` | 开发用启动脚本：同步源码、生成 `quire-patch.yml`/`quire-hide.yml`、构建并运行 headless、resume 或 web 模式 |
+| `docs/` | 项目文档与索引 |
+| `tasks.csv` | 目标、阶段与验收状态 |
+
+## 协议边界
+
+Codex 侧通过 app-server JSON-RPC over stdio 通信；DSH 侧通过 session 事件、approval 服务与
+LLM adapter 接收。驱动包内部分工如下：
+
+| 模块 | 职责 |
+|---|---|
+| `src/rpc.ts` | 启动 Codex app-server、JSON-RPC 请求/通知/响应，处理超时与清理 |
+| `src/session.ts` | `CodexThread` 生命周期：`thread/start`、`thread/resume`、`turn/start`，聚合文本与 turn 结果 |
+| `src/thread-map.ts` | 把 DSH session id 持久化映射到 Codex thread id 与 cwd，使用原子写 |
+| `src/dsh-events.ts` | 把 Codex 通知投影为 DSH `turn/start`、`step/start`、`tool/call`、`tool/result`、`assistant/message`、`turn/end` 等事件 |
+| `src/runner.ts` | 串联 thread、turn、审批回调与中断 |
+| `src/plugin.ts` | DSH 插件入口：AgentFactory、LLM adapter、额度路由与启动时入口隐藏 |
+
+## 当前实现范围
+
+- 初始化 app-server，创建与恢复 thread，持久化 session 到 thread 的映射。
+- 发送 turn，实时转发 assistant 文本增量，聚合 assistant message 与 token usage。
+- 把命令执行映射为 DSH `tool/call` 与 `tool/result`；处理命令与文件变更审批请求。
+- 支持取消时发送 `turn/interrupt`。
+- 暴露 Codex 模型目录和推理等级；会话内切换模型/推理等级可传到 Codex。
+- 提供 `account/rateLimits/read`、`/quire/quota` 路由与输入区额度徽标。
+- 提供 fake Codex 集成测试，覆盖模型目录、额度、turn、工具链、审批与 thread resume。
+
+## 尚未验证
+
+- 真实 Codex 二进制下的 headless、resume 与 web 模式端到端验收尚未完成。
+- 真实 Codex 的审批、取消与长时间运行行为尚未留档。
+- 尚未固化部署入口；开发脚本包含主机特定路径与 Codex 二进制路径。
+- 前端仍由 vendor DSH 加启动 patch 交付，`packages/quire-web` 尚未建立。
