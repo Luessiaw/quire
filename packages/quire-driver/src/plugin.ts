@@ -24,6 +24,7 @@ class CodexAgent {
 
   private readonly queue: any[] = [];
   private turnNumber = 0;
+  private streamRevision = 0;
   private idleWaiters: Array<() => void> = [];
   private started = false;
   private selection: { model?: string; reasoningEffort?: string } | undefined;
@@ -119,15 +120,15 @@ class CodexAgent {
         const attemptId = `attempt_${turn}`;
         this.ctx.emit('agent/assistant-stream', {
           agent: this,
-          frame: { type: 'start', attemptId, revision: 1, turn, step: 1 },
+          frame: { type: 'start', attemptId, revision: ++this.streamRevision, turn, step: 1 },
         });
         let chunkIndex = 0;
         const outcome = await this.runner.turn(this.id, text, turn, (delta, time) => {
           this.ctx.emit('agent/assistant-stream', {
             agent: this,
             frame: {
-              type: 'chunk', attemptId, revision: 1, index: chunkIndex++, time,
-              chunk: { type: 'text-delta', text: delta },
+              type: 'chunk', attemptId, revision: ++this.streamRevision, index: chunkIndex++, time,
+              chunk: { type: 'text-delta', index: 0, text: delta },
             },
           });
         }, (event) => this.appendEvent(event), this.selection);
@@ -140,7 +141,7 @@ class CodexAgent {
         this.ctx.emit('agent/assistant-stream', {
           agent: this,
           frame: {
-            type: 'end', attemptId, revision: 1, index: chunkIndex,
+            type: 'end', attemptId, revision: ++this.streamRevision, index: chunkIndex,
             outcome: assistantSeq === undefined
               ? { kind: 'abandoned' }
               : { kind: 'committed', eventType: 'assistant/message', seq: assistantSeq },
