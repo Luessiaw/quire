@@ -201,17 +201,43 @@ export class QuireFactory {
 
   async createAgent(ownerCtx: any, options: AnyRecord): Promise<{ agent: CodexAgent; dispose(): Promise<void> }> {
     const cwd = options.meta?.cwd ?? process.cwd();
-    const session = this.ctx.sessions.create(options.sessionId, { meta: { cwd } });
-    const runner = await this.runner();
-    await runner.create(options.sessionId, cwd, {
-      model: options.agentOptions?.model,
-      reasoningEffort: options.agentOptions?.reasoningEffort,
-    });
-    const agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
-    const detach = this.ctx.agents?.enter?.(agent, options.parentAgent);
-    await this.ctx.agents?.announce?.(agent, 'startup');
-    const dispose = async () => { agent.cancel(); await detach?.(); };
-    return { agent, dispose };
+    const session = this.ctx.sessions.prepare(options.sessionId, { meta: { cwd } });
+    let handle: any;
+    let detachSession: (() => void) | undefined;
+    let detachAgent: (() => void) | undefined;
+    try {
+      const persistence = this.ctx.get?.('sessionPersistence');
+      if (persistence) {
+        handle = await persistence.create(session.header, {
+          inheritedEventCount: session.inheritedEventCount,
+        });
+        const seed = session.snapshotEvents(0);
+        if (seed.length > 0) await handle.append(seed);
+      }
+      const runner = await this.runner();
+      await runner.create(options.sessionId, cwd, {
+        model: options.agentOptions?.model,
+        reasoningEffort: options.agentOptions?.reasoningEffort,
+      });
+      detachSession = this.ctx.sessions.enter(session);
+      this.ctx.sessions.announce(session);
+      const agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
+      detachAgent = this.ctx.agents?.enter?.(agent, options.parentAgent);
+      await this.ctx.agents?.announce?.(agent, 'startup');
+      const dispose = async () => {
+        agent.cancel();
+        await agent.whenIdle();
+        await handle?.close();
+        detachAgent?.();
+        detachSession?.();
+      };
+      return { agent, dispose };
+    } catch (error) {
+      await handle?.close().catch(() => {});
+      detachAgent?.();
+      detachSession?.();
+      throw error;
+    }
   }
 
   async resume(ownerCtx: any, options: AnyRecord): Promise<{ agent: CodexAgent; dispose(): Promise<void> }> {
