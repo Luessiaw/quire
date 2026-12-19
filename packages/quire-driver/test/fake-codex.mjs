@@ -26,6 +26,31 @@ async function requestApproval() {
   return approval;
 }
 
+async function requestElicitation() {
+  const id = nextRequest++;
+  const answer = new Promise((resolve) => pending.set(id, resolve));
+  send({
+    jsonrpc: '2.0', id, method: 'mcpServer/elicitation/request',
+    params: {
+      threadId: 'thread-1', turnId: null, serverName: 'fake',
+      mode: 'form', _meta: null, message: 'fake elicitation',
+      requestedSchema: { type: 'object', properties: {} },
+    },
+  });
+  return await answer;
+}
+
+async function runElicitationTurn() {
+  notify('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'inProgress' } });
+  const response = await requestElicitation();
+  const declined = response?.action === 'decline' || response?.action === 'cancel';
+  notify('item/agentMessage/delta', {
+    threadId: 'thread-1', turnId: 'turn-1', itemId: 'msg-1',
+    delta: declined ? 'elicitation declined' : 'elicitation accepted',
+  });
+  notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } });
+}
+
 async function runTurn() {
   notify('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'inProgress' } });
   notify('item/started', { threadId: 'thread-1', turnId: 'turn-1', item: { type: 'commandExecution', id: 'cmd-1', command: 'pwd', cwd: '/work' } });
@@ -83,10 +108,14 @@ rl.on('line', (line) => {
     case 'thread/resume':
       respond(message.id, { thread: { id: message.params?.threadId ?? 'thread-1' } });
       break;
-    case 'turn/start':
+    case 'turn/start': {
+      const text = Array.isArray(message.params?.input)
+        ? message.params.input.map((block) => block?.text ?? '').join('')
+        : '';
       respond(message.id, { turn: { id: 'turn-1' } });
-      void runTurn();
+      void (text.includes('mcp-elicitation') ? runElicitationTurn() : runTurn());
       break;
+    }
     case 'turn/interrupt':
       respond(message.id, {});
       notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'interrupted' } });

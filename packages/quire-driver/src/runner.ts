@@ -32,6 +32,11 @@ export class CodexRunner {
   }
 
   private async handleRequest(message: { id: number | string; method: string; params?: any }): Promise<void> {
+    if (message.method === 'mcpServer/elicitation/request') {
+      console.error(`[quire] declined MCP elicitation from ${message.params?.serverName ?? 'unknown'}`);
+      this.rpc.respond(message.id, { action: 'decline', content: null });
+      return;
+    }
     const permissionRequest = message.method === 'item/permissions/requestApproval';
     if (!permissionRequest
       && message.method !== 'item/commandExecution/requestApproval'
