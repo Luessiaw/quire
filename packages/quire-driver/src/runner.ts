@@ -32,20 +32,34 @@ export class CodexRunner {
   }
 
   private async handleRequest(message: { id: number | string; method: string; params?: any }): Promise<void> {
-    if (message.method !== 'item/commandExecution/requestApproval'
+    const permissionRequest = message.method === 'item/permissions/requestApproval';
+    if (!permissionRequest
+      && message.method !== 'item/commandExecution/requestApproval'
       && message.method !== 'item/fileChange/requestApproval') {
       this.rpc.reject(message.id, -32601, `unsupported request ${message.method}`);
       return;
     }
     if (!this.approvalHandler) {
-      this.rpc.respond(message.id, { decision: 'decline' });
+      this.rpc.respond(message.id, permissionRequest ? { permissions: {}, scope: 'turn' } : { decision: 'decline' });
       return;
     }
     try {
       const decision = await this.approvalHandler({ method: message.method, params: message.params });
+      if (permissionRequest) {
+        const permissions = decision === 'accept' || decision === 'acceptForSession'
+          ? Object.fromEntries(Object.entries(message.params?.permissions ?? {}).filter(([, value]) => value !== null))
+          : {};
+        this.rpc.respond(message.id, {
+          permissions,
+          scope: decision === 'acceptForSession' ? 'session' : 'turn',
+        });
+        return;
+      }
       this.rpc.respond(message.id, { decision });
     } catch {
-      this.rpc.respond(message.id, { decision: 'decline' });
+      this.rpc.respond(message.id, permissionRequest
+        ? { permissions: {}, scope: 'turn' }
+        : { decision: 'decline' });
     }
   }
 
@@ -129,17 +143,22 @@ export class CodexRunner {
     this.live.set(sessionId, thread);
     const projector = new TurnProjector(thread.id, turnNumber, this.options);
     const events = [...projector.start()];
-    this.rpc.onNotification((message) => {
+    const unsubscribe = this.rpc.onNotification((message) => {
       const parsed = projector.ingest(message);
       if (parsed.delta !== undefined) onDelta?.(parsed.delta, Date.now());
       for (const event of parsed.events) onEvent?.(event);
     });
-    const result = await thread.prompt(
-      text,
-      (turnId) => this.currentTurns.set(sessionId, { threadId: thread.id, turnId }),
-      settings,
-    );
-    this.currentTurns.delete(sessionId);
+    let result: any;
+    try {
+      result = await thread.prompt(
+        text,
+        (turnId) => this.currentTurns.set(sessionId, { threadId: thread.id, turnId }),
+        settings,
+      );
+    } finally {
+      this.currentTurns.delete(sessionId);
+      unsubscribe();
+    }
     events.push(...projector.finish(result, this.options));
     return { threadId: thread.id, turnId: result.turnId, status: result.status, text: result.text, events };
   }

@@ -28,8 +28,12 @@ export class JsonRpcClient {
     child.on('error', (error) => this.fail(error));
   }
 
-  onNotification(listener: (message: RpcNotification) => void): void {
+  onNotification(listener: (message: RpcNotification) => void): () => void {
     this.notifications.push(listener);
+    return () => {
+      const index = this.notifications.indexOf(listener);
+      if (index !== -1) this.notifications.splice(index, 1);
+    };
   }
 
   onRequest(listener: (message: RpcServerRequest) => void): void {

@@ -24,6 +24,10 @@ const outcome = await runner.turn('session-1', 'run pwd', 1, undefined, (event) 
 console.log('turn:', outcome.status, JSON.stringify(outcome.text));
 console.log('live:', live.map((event) => event.type).join(', '));
 console.log('events:', outcome.events.map((event) => event.type).join(', '));
+const beforeSecond = live.length;
+const second = await runner.turn('session-1', 'run pwd again', 2, undefined, () => {});
+console.log('turn2:', second.status, JSON.stringify(second.text));
+if (live.length !== beforeSecond) throw new Error('previous turn projector is still listening');
 const resumed = await new CodexRunner(rpc, map, {}).resume('session-1');
 console.log('resumed:', resumed.threadId);
 if (resumed.threadId !== 'thread-1') throw new Error('resume mismatch');

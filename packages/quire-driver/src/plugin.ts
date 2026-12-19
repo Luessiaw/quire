@@ -80,10 +80,15 @@ class CodexAgent {
     runner.onApproval?.(async ({ method, params }) => {
       const approval = this.ctx.get?.('approval');
       if (!approval) return 'decline';
+      const toolName = method === 'item/fileChange/requestApproval'
+        ? 'codex.fileChange'
+        : method === 'item/permissions/requestApproval'
+          ? 'codex.permissions'
+          : 'codex.command';
       const outcome = await approval.request({
         agent: this,
-        toolName: method === 'item/fileChange/requestApproval' ? 'codex.fileChange' : 'codex.command',
-        reason: params?.reason,
+        toolName,
+        reason: params?.reason ?? (method === 'item/permissions/requestApproval' ? 'Codex 请求沙箱升级权限' : undefined),
       });
       return outcome === 'allowed-once' ? 'accept' : outcome === 'cancelled' ? 'cancel' : 'decline';
     });
