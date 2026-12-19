@@ -174,20 +174,28 @@ class CodexAgent {
           });
         }, (event) => this.appendEvent(event), this.selection);
         let assistantSeq: number | undefined;
+        let streamEnded = false;
+        const endFrame = () => {
+          this.ctx.emit('agent/assistant-stream', {
+            agent: this,
+            frame: {
+              type: 'end', attemptId, revision: ++this.streamRevision, index: chunkIndex,
+              outcome: assistantSeq === undefined
+                ? { kind: 'abandoned' }
+                : { kind: 'committed', eventType: 'assistant/message', seq: assistantSeq },
+            },
+          });
+          streamEnded = true;
+        };
         for (const event of outcome.events) {
           if (event.type === 'turn/start' || event.type === 'step/start') continue;
           this.appendEvent(event);
-          if (event.type === 'assistant/message') assistantSeq = (this.session as any).seq - 1;
+          if (event.type === 'assistant/message') {
+            assistantSeq = (this.session as any).seq - 1;
+            if (!streamEnded) endFrame();
+          }
         }
-        this.ctx.emit('agent/assistant-stream', {
-          agent: this,
-          frame: {
-            type: 'end', attemptId, revision: ++this.streamRevision, index: chunkIndex,
-            outcome: assistantSeq === undefined
-              ? { kind: 'abandoned' }
-              : { kind: 'committed', eventType: 'assistant/message', seq: assistantSeq },
-          },
-        });
+        if (!streamEnded) endFrame();
       }
     } finally {
       this.status = 'idle';
