@@ -2,6 +2,8 @@ import type { CodexRunner } from './runner.ts';
 import { ThreadMap } from './thread-map.ts';
 import { CodexRunner as Runner } from './runner.ts';
 import { JsonRpcClient, spawnAppServer } from './rpc.ts';
+// @ts-expect-error -- vendored DSH module; the driver deliberately has no package dependency on DSH
+import { createScope } from '../../../vendor/dsh/packages/core/scope/lib/index.js';
 
 type AnyRecord = Record<string, any>;
 
@@ -18,6 +20,7 @@ class CodexAgent {
   readonly id: string;
   readonly session: any;
   readonly options: AnyRecord;
+  readonly scope?: any;
   readonly ctx: any;
   status: 'idle' | 'running' = 'idle';
   readonly inbox = { nextTurn: [] as any[], nextStep: [] as any[] };
@@ -38,7 +41,12 @@ class CodexAgent {
   ) {
     this.id = id;
     this.session = session;
-    this.ctx = ownerCtx;
+    if (typeof ownerCtx?.plugin === 'function') {
+      this.scope = createScope(ownerCtx, this);
+      this.ctx = this.scope.ctx;
+    } else {
+      this.ctx = ownerCtx;
+    }
     this.options = options;
     this.ctx.on?.('session/event', (session: any, event: any) => {
       if (session !== this.session || event.type !== 'model/selection') return;
@@ -203,6 +211,7 @@ export class QuireFactory {
     const cwd = options.meta?.cwd ?? process.cwd();
     const session = this.ctx.sessions.prepare(options.sessionId, { meta: { cwd } });
     let handle: any;
+    let agent: CodexAgent | undefined;
     let detachSession: (() => void) | undefined;
     let detachAgent: (() => void) | undefined;
     try {
@@ -221,18 +230,25 @@ export class QuireFactory {
       });
       detachSession = this.ctx.sessions.enter(session);
       this.ctx.sessions.announce(session);
-      const agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
+      agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
       detachAgent = this.ctx.agents?.enter?.(agent, options.parentAgent);
       await this.ctx.agents?.announce?.(agent, 'startup');
+      const current = agent;
       const dispose = async () => {
-        agent.cancel();
-        await agent.whenIdle();
+        current.cancel();
+        await current.whenIdle();
+        await current.scope?.dispose?.();
         await handle?.close();
         detachAgent?.();
         detachSession?.();
       };
-      return { agent, dispose };
+      return { agent: current, dispose };
     } catch (error) {
+      if (agent) {
+        agent.cancel();
+        await agent.whenIdle();
+        await agent.scope?.dispose?.();
+      }
       await handle?.close().catch(() => {});
       detachAgent?.();
       detachSession?.();
@@ -248,7 +264,15 @@ export class QuireFactory {
     const agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
     const detach = this.ctx.agents?.enter?.(agent, options.parentAgent);
     await this.ctx.agents?.announce?.(agent, 'startup');
-    return { agent, dispose: async () => { agent.cancel(); await detach?.(); } };
+    return {
+      agent,
+      dispose: async () => {
+        agent.cancel();
+        await agent.whenIdle();
+        await agent.scope?.dispose?.();
+        detach?.();
+      },
+    };
   }
 }
 
