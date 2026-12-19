@@ -22,12 +22,12 @@ export class CodexThread {
   static async start(
     rpc: JsonRpcClient,
     cwd: string,
-    settings: { model?: string; reasoningEffort?: string } = {},
+    settings: { model?: string; reasoningEffort?: string; sandbox?: string; approvalPolicy?: string } = {},
   ): Promise<CodexThread> {
     const started = (await rpc.request('thread/start', {
       cwd,
-      approvalPolicy: 'on-request',
-      sandbox: 'workspace-write',
+      approvalPolicy: settings.approvalPolicy ?? 'on-request',
+      sandbox: settings.sandbox ?? 'workspace-write',
       ...(settings.model ? { model: settings.model } : {}),
       ...(settings.reasoningEffort ? { config: { model_reasoning_effort: settings.reasoningEffort } } : {}),
     })) as { thread: { id: string } };

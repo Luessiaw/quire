@@ -76,24 +76,24 @@ export class CodexRunner {
   async updateSettings(sessionId: string, settings: { sandbox?: string; approvalPolicy?: string }): Promise<void> {
     const binding = this.map.get(sessionId);
     if (!binding) return;
-    const sandboxPolicy = settings.sandbox === 'read-only'
-      ? { type: 'readOnly', networkAccess: false }
-      : settings.sandbox === 'workspace-write'
-        ? {
-          type: 'workspaceWrite',
-          writableRoots: [binding.cwd],
-          networkAccess: false,
-          excludeTmpdirEnvVar: false,
-          excludeSlashTmp: false,
-        }
-        : settings.sandbox === 'danger-full-access'
-          ? { type: 'dangerFullAccess' }
-          : undefined;
-    await this.rpc.request('thread/settings/update', {
-      threadId: binding.threadId,
-      ...(settings.approvalPolicy === undefined ? {} : { approvalPolicy: settings.approvalPolicy }),
-      ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }),
-    });
+    try {
+      await this.rpc.request('thread/resume', {
+        threadId: binding.threadId,
+        cwd: binding.cwd,
+        ...(settings.sandbox === undefined ? {} : { sandbox: settings.sandbox }),
+        ...(settings.approvalPolicy === undefined ? {} : { approvalPolicy: settings.approvalPolicy }),
+        excludeTurns: true,
+      });
+    } catch (error) {
+      if (!/no rollout found/i.test(String(error))) throw error;
+      const thread = await CodexThread.start(this.rpc, binding.cwd, {
+        sandbox: settings.sandbox,
+        approvalPolicy: settings.approvalPolicy,
+      });
+      console.error(`[quire] thread replaced for ${sessionId}: ${binding.threadId} -> ${thread.id}`);
+      this.live.set(sessionId, thread);
+      this.map.set(sessionId, { threadId: thread.id, cwd: binding.cwd });
+    }
   }
 
   async rateLimits(): Promise<unknown> {
