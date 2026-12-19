@@ -14,5 +14,5 @@ Quire 是 Codex 的网页工作台：前端与交互规则取自 vendored DSH 0.
 
 - DSH 是冻结快照，不要按上游升级或批量改写 `vendor/dsh`。
 - `scripts/dev-codex-setup.sh` 是开发入口，不是部署入口；包含主机特定路径。
-- 真实 Codex 的网页端验收与生产部署尚未完成。
+- M1 网页验收已通过；Q3 能力对齐与生产部署尚未完成。
 - 构建产物（`dist/`、`lib/`、`.dsh-build/` 等）不是源码；不要为了让工作树干净而提交它们。
