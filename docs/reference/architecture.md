@@ -36,6 +36,7 @@ LLM adapter 接收。驱动包内部分工如下：
 - 支持取消时发送 `turn/interrupt`。
 - 将 DSH 三档权限 preset 映射为 Codex `sandbox`/`approvalPolicy`，并强制 `approvalsReviewer=user`。
 - 暴露 Codex 模型目录和推理等级；会话内切换模型/推理等级可传到 Codex。
+- 收到 `mcpServer/elicitation/request` 时明确返回 decline，避免会话挂起。
 - 提供 `account/rateLimits/read`、`/quire/quota` 路由与输入区额度徽标。
 - 提供 fake Codex 集成测试，覆盖模型目录、额度、turn、工具链、审批与 thread resume。
 
@@ -46,8 +47,8 @@ LLM adapter 接收。驱动包内部分工如下：
   `approval/asked` 与 `approval/decided`。
 - 权限三档映射已在真实会话验证：`read-only` 下沙箱升级会发出审批请求；审批路由
   必须显式设置 `approvalsReviewer=user`（见 `docs/decisions/0002-codex-approval-reviewer.md`）。
-- 模型与推理等级已接通；工具卡 presenter、旧会话读取与 MCP elicitation 明确拒绝
-  尚未完成。
+- 模型与推理等级已接通；工具卡 presenter 与旧会话读取尚未完成；MCP elicitation
+  已实现明确拒绝并通过 fake server 模拟。
 - 取消已实现；真实取消、追加、并发、重启恢复尚未验证。
 - token usage 映射已通过校验；`/quire/quota` 与输入区额度徽标已接，设置页与每条回答后
   的展示尚未完成。

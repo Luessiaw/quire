@@ -26,7 +26,7 @@ C 编译器（native addon）与可下载的 Electron 依赖。
 `approvalsReviewer=user`，沙箱升级请求会进入 DSH 审批流程。
 
 仍未完成：模型/权限 UI、工具卡 presenter、额度三处展示、旧会话读取、停止/追加/并发/
-重启恢复验证、MCP elicitation 拒绝、DSH-only 入口验收；也还没有生产部署入口。
+重启恢复验证、DSH-only 入口验收；也还没有生产部署入口。
 当前以开发脚本运行，生产前端仍是另一个项目。
 
 开发、类型检查与 fake smoke 的步骤见 [`docs/runbooks/development.md`](docs/runbooks/development.md)；
