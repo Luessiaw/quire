@@ -70,10 +70,12 @@ class CodexAgent {
       }
       if (event.type === 'permission/preset') {
         const permission = codexPermissionForPreset(event.data?.preset);
+        console.error(`[quire] permission preset=${event.data?.preset} mapped=${permission ? `${permission.sandbox}/${permission.approvalPolicy}` : 'none'}`);
         if (permission) {
           this.settingsUpdate = this.settingsUpdate
             .then(() => this.runner.updateSettings?.(this.id, permission))
-            .catch(() => {});
+            .then(() => console.error(`[quire] permission applied preset=${event.data?.preset}`))
+            .catch((error: unknown) => console.error(`[quire] permission update failed preset=${event.data?.preset}: ${String(error)}`));
         }
       }
     });
