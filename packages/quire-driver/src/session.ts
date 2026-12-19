@@ -28,6 +28,7 @@ export class CodexThread {
       cwd,
       approvalPolicy: settings.approvalPolicy ?? 'on-request',
       sandbox: settings.sandbox ?? 'workspace-write',
+      approvalsReviewer: 'user',
       ...(settings.model ? { model: settings.model } : {}),
       ...(settings.reasoningEffort ? { config: { model_reasoning_effort: settings.reasoningEffort } } : {}),
     })) as { thread: { id: string } };
@@ -35,7 +36,7 @@ export class CodexThread {
   }
 
   static async resume(rpc: JsonRpcClient, threadId: string, cwd: string): Promise<CodexThread> {
-    await rpc.request('thread/resume', { threadId });
+    await rpc.request('thread/resume', { threadId, approvalsReviewer: 'user' });
     return new CodexThread(rpc, threadId, cwd);
   }
 

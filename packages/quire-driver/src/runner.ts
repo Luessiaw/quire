@@ -80,6 +80,7 @@ export class CodexRunner {
       await this.rpc.request('thread/resume', {
         threadId: binding.threadId,
         cwd: binding.cwd,
+        approvalsReviewer: 'user',
         ...(settings.sandbox === undefined ? {} : { sandbox: settings.sandbox }),
         ...(settings.approvalPolicy === undefined ? {} : { approvalPolicy: settings.approvalPolicy }),
         excludeTurns: true,
