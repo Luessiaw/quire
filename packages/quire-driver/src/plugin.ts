@@ -118,6 +118,7 @@ class CodexAgent {
           if (accepted) {
             this.inbox.nextStep.push(message);
             this.session.append('user/message', message, { surfaceOp: 'append' });
+            console.error(`[quire] steered session ${this.id}`);
             return;
           }
         } catch (error) {
@@ -361,9 +362,11 @@ export class QuireFactory {
         });
       }
       const events = session.snapshotEvents ? session.snapshotEvents(0) : [];
-      const permission = codexPermissionForPreset(permissionPresetFrom(events) ?? 'workspace-write');
+      const preset = permissionPresetFrom(events) ?? 'workspace-write';
+      const permission = codexPermissionForPreset(preset);
       const runner = await this.runner();
-      await runner.resume(sessionId, undefined, permission);
+      const resumed = await runner.resume(sessionId, undefined, permission);
+      console.error(`[quire] resumed session ${sessionId} thread=${resumed.threadId} preset=${preset}`);
       agent = new CodexAgent(sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
       if (!this.ctx.sessions.get(sessionId)) {
         detachSession = agent.ctx.sessions.enter(session);
