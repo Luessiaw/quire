@@ -7,6 +7,19 @@ import { createScope } from '../../../vendor/dsh/packages/core/scope/lib/index.j
 
 type AnyRecord = Record<string, any>;
 
+function codexPermissionForPreset(preset: string): { sandbox: string; approvalPolicy: string } | undefined {
+  switch (preset) {
+    case 'read-only':
+      return { sandbox: 'read-only', approvalPolicy: 'on-request' };
+    case 'workspace-write':
+      return { sandbox: 'workspace-write', approvalPolicy: 'on-request' };
+    case 'danger-full-access':
+      return { sandbox: 'danger-full-access', approvalPolicy: 'never' };
+    default:
+      return undefined;
+  }
+}
+
 export interface QuirePluginOptions {
   binary?: string;
   codexHome?: string;
@@ -28,6 +41,7 @@ class CodexAgent {
   private readonly queue: any[] = [];
   private turnNumber = 0;
   private streamRevision = 0;
+  private settingsUpdate: Promise<void> = Promise.resolve();
   private idleWaiters: Array<() => void> = [];
   private started = false;
   private selection: { model?: string; reasoningEffort?: string } | undefined;
@@ -49,8 +63,19 @@ class CodexAgent {
     }
     this.options = options;
     this.ctx.on?.('session/event', (session: any, event: any) => {
-      if (session !== this.session || event.type !== 'model/selection') return;
-      this.selection = { model: event.data.model, reasoningEffort: event.data.reasoningEffort };
+      if (session !== this.session) return;
+      if (event.type === 'model/selection') {
+        this.selection = { model: event.data.model, reasoningEffort: event.data.reasoningEffort };
+        return;
+      }
+      if (event.type === 'permission/preset') {
+        const permission = codexPermissionForPreset(event.data?.preset);
+        if (permission) {
+          this.settingsUpdate = this.settingsUpdate
+            .then(() => this.runner.updateSettings?.(this.id, permission))
+            .catch(() => {});
+        }
+      }
     });
     runner.onApproval?.(async ({ method, params }) => {
       const approval = this.ctx.get?.('approval');
@@ -131,6 +156,7 @@ class CodexAgent {
           frame: { type: 'start', attemptId, revision: ++this.streamRevision, turn, step: 1 },
         });
         let chunkIndex = 0;
+        await this.settingsUpdate;
         const outcome = await this.runner.turn(this.id, text, turn, (delta, time) => {
           this.ctx.emit('agent/assistant-stream', {
             agent: this,
@@ -228,10 +254,10 @@ export class QuireFactory {
         model: options.agentOptions?.model,
         reasoningEffort: options.agentOptions?.reasoningEffort,
       });
-      detachSession = this.ctx.sessions.enter(session);
-      this.ctx.sessions.announce(session);
       agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
+      detachSession = agent.ctx.sessions.enter(session);
       detachAgent = this.ctx.agents?.enter?.(agent, options.parentAgent);
+      agent.ctx.sessions.announce(session);
       await this.ctx.agents?.announce?.(agent, 'startup');
       const current = agent;
       const dispose = async () => {

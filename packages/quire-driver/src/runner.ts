@@ -59,6 +59,18 @@ export class CodexRunner {
     }
   }
 
+  async updateSettings(sessionId: string, settings: { sandbox?: string; approvalPolicy?: string }): Promise<void> {
+    const binding = this.map.get(sessionId);
+    if (!binding) return;
+    await this.rpc.request('thread/resume', {
+      threadId: binding.threadId,
+      cwd: binding.cwd,
+      ...(settings.sandbox === undefined ? {} : { sandbox: settings.sandbox }),
+      ...(settings.approvalPolicy === undefined ? {} : { approvalPolicy: settings.approvalPolicy }),
+      excludeTurns: true,
+    });
+  }
+
   async rateLimits(): Promise<unknown> {
     return this.rpc.request('account/rateLimits/read', { excludeResetCreditDetails: true });
   }
