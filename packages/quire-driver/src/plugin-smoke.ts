@@ -81,4 +81,57 @@ if (createdHeaders.length !== 1) throw new Error('creation must take a persisten
 if (seedAppended.length !== 1) throw new Error('pre-publication seed events must be stored');
 await dispose();
 if (!handleClosed) throw new Error('dispose must close the persistence handle');
+
+const resumedSeed = [{ type: 'permission/preset', data: { preset: 'read-only' } }];
+const resumedSession = {
+  header: { id: 'session-2', cwd: '/work' },
+  inheritedEventCount: 0,
+  snapshotEvents() { return resumedSeed; },
+  append() {},
+};
+let openedSessionId: string | undefined;
+let openHandleClosed = false;
+let resumeAgentEntered = false;
+let resumeAgentAnnounced = false;
+const resumedSessions = {
+  prepare() { return resumedSession; },
+  enter() { return () => {}; },
+  announce() {},
+  get() { return undefined; },
+};
+const resumePersistence = {
+  async open(id: string) {
+    openedSessionId = id;
+    return {
+      header: resumedSession.header,
+      inheritedEventCount: 0,
+      async read() { return { events: resumedSeed, eventState: {} }; },
+      async close() { openHandleClosed = true; },
+    };
+  },
+};
+let resumedSettings: any;
+const resumeRunner = {
+  async resume(_id: string, _cwd: string | undefined, settings: any) {
+    resumedSettings = settings;
+    return { threadId: 'thread-2', cwd: '/work' };
+  },
+  async interrupt() {},
+} as unknown as CodexRunner;
+const resumeCtx = {
+  sessions: resumedSessions,
+  agents: {
+    enter() { resumeAgentEntered = true; return () => {}; },
+    async announce() { resumeAgentAnnounced = true; },
+  },
+  get(name: string) { return name === 'sessionPersistence' ? resumePersistence : undefined; },
+  emit() {},
+};
+const resumeFactory = new QuireFactory({ runnerFactory: async () => resumeRunner }, resumeCtx);
+const resumed = await resumeFactory.resume(ownerCtx, { resumeSessionId: 'session-2' });
+if (openedSessionId !== 'session-2') throw new Error('resume must open the persisted session');
+if (resumedSettings?.sandbox !== 'read-only') throw new Error('resume must restore the last permission preset');
+if (!resumeAgentEntered || !resumeAgentAnnounced) throw new Error('resume must publish the agent');
+await resumed.dispose();
+if (!openHandleClosed) throw new Error('resume dispose must close the persistence handle');
 console.log('plugin: ok');
