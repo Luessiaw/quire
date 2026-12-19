@@ -24,6 +24,9 @@ export class JsonRpcClient {
   ) {
     this.rl = createInterface({ input: child.stdout });
     this.rl.on('line', (line) => this.consume(line));
+    child.stderr?.on('data', (data: Buffer) => {
+      process.stderr.write(`[codex] ${data.toString()}`);
+    });
     child.on('exit', (code, signal) => this.fail(new Error(`codex exited: ${signal ?? code}`)));
     child.on('error', (error) => this.fail(error));
   }
