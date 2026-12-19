@@ -41,6 +41,7 @@ class CodexAgent {
   private readonly queue: any[] = [];
   private turnNumber = 0;
   private streamRevision = 0;
+  private turnActive = false;
   private settingsUpdate: Promise<void> = Promise.resolve();
   private idleWaiters: Array<() => void> = [];
   private started = false;
@@ -101,7 +102,28 @@ class CodexAgent {
   }
 
   steer(message: any): void {
-    this.send(message, 'next-step', false);
+    if (this.status === 'running' && this.turnActive) {
+      const text = this.messageText(message);
+      void (async () => {
+        try {
+          const accepted = await this.runner.steer?.(this.id, text);
+          if (accepted) {
+            this.inbox.nextStep.push(message);
+            this.session.append('user/message', message, { surfaceOp: 'append' });
+            return;
+          }
+        } catch (error) {
+          console.error(`[quire] steer failed: ${String(error)}`);
+        }
+        this.queue.push(message);
+        void (async () => {
+          await this.whenIdle();
+          if (this.queue.length > 0) void this.run();
+        })();
+      })();
+      return;
+    }
+    this.send(message, 'next-turn', true);
   }
 
   inject(message: any): void {
@@ -134,6 +156,12 @@ class CodexAgent {
     return task(new AbortController().signal);
   }
 
+  private messageText(message: any): string {
+    return Array.isArray(message.content)
+      ? message.content.filter((block: any) => block.type === 'text').map((block: any) => block.text).join('')
+      : String(message);
+  }
+
   private appendEvent(event: { type: string; data: any }): void {
     if (event.type === 'assistant/message' || event.type === 'tool/result') {
       this.session.append(event.type, event.data, { surfaceOp: 'append' });
@@ -150,9 +178,7 @@ class CodexAgent {
     try {
       while (this.queue.length > 0) {
         const message = this.queue.shift()!;
-        const text = Array.isArray(message.content)
-          ? message.content.filter((block: any) => block.type === 'text').map((block: any) => block.text).join('')
-          : String(message);
+        const text = this.messageText(message);
         const turn = ++this.turnNumber;
         this.session.append('user/message', message, { surfaceOp: 'append' });
         this.session.append('turn/start', { turn });
@@ -164,15 +190,21 @@ class CodexAgent {
         });
         let chunkIndex = 0;
         await this.settingsUpdate;
-        const outcome = await this.runner.turn(this.id, text, turn, (delta, time) => {
-          this.ctx.emit('agent/assistant-stream', {
-            agent: this,
-            frame: {
-              type: 'chunk', attemptId, revision: ++this.streamRevision, index: chunkIndex++, time,
-              chunk: { type: 'text-delta', index: 0, text: delta },
-            },
-          });
-        }, (event) => this.appendEvent(event), this.selection);
+        this.turnActive = true;
+        let outcome: any;
+        try {
+          outcome = await this.runner.turn(this.id, text, turn, (delta, time) => {
+            this.ctx.emit('agent/assistant-stream', {
+              agent: this,
+              frame: {
+                type: 'chunk', attemptId, revision: ++this.streamRevision, index: chunkIndex++, time,
+                chunk: { type: 'text-delta', index: 0, text: delta },
+              },
+            });
+          }, (event) => this.appendEvent(event), this.selection);
+        } finally {
+          this.turnActive = false;
+        }
         let assistantSeq: number | undefined;
         let streamEnded = false;
         const endFrame = () => {

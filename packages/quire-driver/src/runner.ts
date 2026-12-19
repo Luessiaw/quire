@@ -68,6 +68,17 @@ export class CodexRunner {
     }
   }
 
+  async steer(sessionId: string, text: string): Promise<boolean> {
+    const current = this.currentTurns.get(sessionId);
+    if (!current) return false;
+    await this.rpc.request('turn/steer', {
+      threadId: current.threadId,
+      expectedTurnId: current.turnId,
+      input: [{ type: 'text', text, text_elements: [] }],
+    });
+    return true;
+  }
+
   async interrupt(sessionId: string): Promise<void> {
     const current = this.currentTurns.get(sessionId);
     if (!current) return;

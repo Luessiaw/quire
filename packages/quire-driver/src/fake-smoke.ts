@@ -31,6 +31,35 @@ if (live.length !== beforeSecond) throw new Error('previous turn projector is st
 const third = await runner.turn('session-1', 'mcp-elicitation', 3, undefined, () => {});
 console.log('turn3:', third.status, JSON.stringify(third.text));
 if (!third.text.includes('elicitation declined')) throw new Error('MCP elicitation was not declined');
+
+function waitForTurnStarted(): Promise<void> {
+  return new Promise((resolve) => {
+    const off = rpc.onNotification((message) => {
+      if (message.method !== 'turn/started') return;
+      off();
+      resolve();
+    });
+  });
+}
+
+const started4 = waitForTurnStarted();
+const longSteer = runner.turn('session-1', 'long-turn', 4, undefined, () => {});
+await started4;
+if (!(await runner.steer('session-1', 'redirect'))) throw new Error('steer was not accepted');
+const steered = await longSteer;
+console.log('turn4:', steered.status, JSON.stringify(steered.text));
+if (steered.status !== 'completed' || !steered.text.includes('steered:redirect')) {
+  throw new Error('steer did not reach the active turn');
+}
+
+const started5 = waitForTurnStarted();
+const longInterrupt = runner.turn('session-1', 'long-turn', 5, undefined, () => {});
+await started5;
+await runner.interrupt('session-1');
+const interrupted = await longInterrupt;
+console.log('turn5:', interrupted.status, JSON.stringify(interrupted.text));
+if (interrupted.status !== 'interrupted') throw new Error('interrupt did not stop the turn');
+
 const resumed = await new CodexRunner(rpc, map, {}).resume('session-1');
 console.log('resumed:', resumed.threadId);
 if (resumed.threadId !== 'thread-1') throw new Error('resume mismatch');

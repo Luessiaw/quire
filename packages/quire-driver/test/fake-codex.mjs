@@ -4,6 +4,7 @@ const rl = createInterface({ input: process.stdin });
 let nextRequest = 1000;
 const pending = new Map();
 let approval;
+let longTurnResolve;
 
 function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -49,6 +50,30 @@ async function runElicitationTurn() {
     delta: declined ? 'elicitation declined' : 'elicitation accepted',
   });
   notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } });
+}
+
+async function runLongTurn() {
+  notify('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'inProgress' } });
+  const result = await new Promise((resolve) => {
+    longTurnResolve = resolve;
+    setTimeout(() => {
+      if (longTurnResolve === resolve) {
+        longTurnResolve = undefined;
+        resolve({ kind: 'timeout' });
+      }
+    }, 15_000);
+  });
+  if (result.kind === 'steer') {
+    notify('item/agentMessage/delta', {
+      threadId: 'thread-1', turnId: 'turn-1', itemId: 'msg-1',
+      delta: `steered:${result.text}`,
+    });
+    notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } });
+  } else if (result.kind === 'interrupt') {
+    notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'interrupted' } });
+  } else {
+    notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'failed' } });
+  }
 }
 
 async function runTurn() {
@@ -113,12 +138,30 @@ rl.on('line', (line) => {
         ? message.params.input.map((block) => block?.text ?? '').join('')
         : '';
       respond(message.id, { turn: { id: 'turn-1' } });
-      void (text.includes('mcp-elicitation') ? runElicitationTurn() : runTurn());
+      if (text.includes('mcp-elicitation')) void runElicitationTurn();
+      else if (text.includes('long-turn')) void runLongTurn();
+      else void runTurn();
+      break;
+    }
+    case 'turn/steer': {
+      respond(message.id, {});
+      const text = Array.isArray(message.params?.input)
+        ? message.params.input.map((block) => block?.text ?? '').join('')
+        : '';
+      const resolve = longTurnResolve;
+      longTurnResolve = undefined;
+      resolve?.({ kind: 'steer', text });
       break;
     }
     case 'turn/interrupt':
       respond(message.id, {});
-      notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'interrupted' } });
+      if (longTurnResolve) {
+        const resolve = longTurnResolve;
+        longTurnResolve = undefined;
+        resolve({ kind: 'interrupt' });
+      } else {
+        notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'interrupted' } });
+      }
       break;
     default:
       if (message.id !== undefined) respond(message.id, {});
