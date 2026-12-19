@@ -76,12 +76,23 @@ export class CodexRunner {
   async updateSettings(sessionId: string, settings: { sandbox?: string; approvalPolicy?: string }): Promise<void> {
     const binding = this.map.get(sessionId);
     if (!binding) return;
-    await this.rpc.request('thread/resume', {
+    const sandboxPolicy = settings.sandbox === 'read-only'
+      ? { type: 'readOnly', networkAccess: false }
+      : settings.sandbox === 'workspace-write'
+        ? {
+          type: 'workspaceWrite',
+          writableRoots: [binding.cwd],
+          networkAccess: false,
+          excludeTmpdirEnvVar: false,
+          excludeSlashTmp: false,
+        }
+        : settings.sandbox === 'danger-full-access'
+          ? { type: 'dangerFullAccess' }
+          : undefined;
+    await this.rpc.request('thread/settings/update', {
       threadId: binding.threadId,
-      cwd: binding.cwd,
-      ...(settings.sandbox === undefined ? {} : { sandbox: settings.sandbox }),
       ...(settings.approvalPolicy === undefined ? {} : { approvalPolicy: settings.approvalPolicy }),
-      excludeTurns: true,
+      ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }),
     });
   }
 
