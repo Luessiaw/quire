@@ -20,6 +20,14 @@ function codexPermissionForPreset(preset: string): { sandbox: string; approvalPo
   }
 }
 
+function permissionPresetFrom(events: any[]): string | undefined {
+  let preset: string | undefined;
+  for (const event of events) {
+    if (event?.type === 'permission/preset') preset = event.data?.preset;
+  }
+  return preset;
+}
+
 export interface QuirePluginOptions {
   binary?: string;
   codexHome?: string;
@@ -330,22 +338,63 @@ export class QuireFactory {
   }
 
   async resume(ownerCtx: any, options: AnyRecord): Promise<{ agent: CodexAgent; dispose(): Promise<void> }> {
-    const runner = await this.runner();
-    const binding = await runner.resume(options.sessionId);
-    const session = this.ctx.sessions.get(options.sessionId);
-    if (!session) throw new Error(`session ${options.sessionId} not found`);
-    const agent = new CodexAgent(options.sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
-    const detach = this.ctx.agents?.enter?.(agent, options.parentAgent);
-    await this.ctx.agents?.announce?.(agent, 'startup');
-    return {
-      agent,
-      dispose: async () => {
+    const sessionId = options.resumeSessionId ?? options.sessionId;
+    if (!sessionId) throw new Error('resume requires resumeSessionId');
+    let handle: any;
+    let session: any;
+    let agent: CodexAgent | undefined;
+    let detachSession: (() => void) | undefined;
+    let detachAgent: (() => void) | undefined;
+    let entered = false;
+    try {
+      session = this.ctx.sessions.get(sessionId);
+      if (!session) {
+        const persistence = this.ctx.get?.('sessionPersistence');
+        if (!persistence) throw new Error('session persistence not configured');
+        handle = await persistence.open(sessionId, 'write');
+        const cold = await handle.read(0, undefined);
+        session = this.ctx.sessions.prepare(sessionId, {
+          seed: cold.events,
+          meta: structuredClone(handle.header),
+          inheritedEventCount: handle.inheritedEventCount,
+          eventState: cold.eventState,
+        });
+      }
+      const events = session.snapshotEvents ? session.snapshotEvents(0) : [];
+      const permission = codexPermissionForPreset(permissionPresetFrom(events) ?? 'workspace-write');
+      const runner = await this.runner();
+      await runner.resume(sessionId, undefined, permission);
+      agent = new CodexAgent(sessionId, session, runner, this.ctx ?? ownerCtx, options.agentOptions ?? {});
+      if (!this.ctx.sessions.get(sessionId)) {
+        detachSession = agent.ctx.sessions.enter(session);
+        entered = true;
+      }
+      detachAgent = this.ctx.agents?.enter?.(agent, options.parentAgent);
+      if (entered) agent.ctx.sessions.announce(session);
+      await this.ctx.agents?.announce?.(agent, 'resume');
+      const current = agent;
+      return {
+        agent: current,
+        dispose: async () => {
+          current.cancel();
+          await current.whenIdle();
+          await current.scope?.dispose?.();
+          await handle?.close();
+          detachAgent?.();
+          detachSession?.();
+        },
+      };
+    } catch (error) {
+      if (agent) {
         agent.cancel();
         await agent.whenIdle();
         await agent.scope?.dispose?.();
-        detach?.();
-      },
-    };
+      }
+      await handle?.close().catch(() => {});
+      detachAgent?.();
+      detachSession?.();
+      throw error;
+    }
   }
 }
 

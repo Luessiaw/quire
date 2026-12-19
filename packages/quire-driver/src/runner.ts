@@ -154,13 +154,25 @@ export class CodexRunner {
     return { threadId: thread.id };
   }
 
-  async resume(sessionId: string, cwd?: string): Promise<{ threadId: string; cwd: string }> {
+  async resume(
+    sessionId: string,
+    cwd?: string,
+    settings: { sandbox?: string; approvalPolicy?: string } = {},
+  ): Promise<{ threadId: string; cwd: string }> {
     const binding = this.map.get(sessionId);
     if (!binding) throw new Error(`no thread for session ${sessionId}`);
     const useCwd = cwd ?? binding.cwd;
-    const thread = await CodexThread.resume(this.rpc, binding.threadId, useCwd);
+    let thread: CodexThread;
+    try {
+      thread = await CodexThread.resume(this.rpc, binding.threadId, useCwd, settings);
+    } catch (error) {
+      if (!/no rollout found/i.test(String(error))) throw error;
+      thread = await CodexThread.start(this.rpc, useCwd, settings);
+      console.error(`[quire] resume thread replaced for ${sessionId}: ${binding.threadId} -> ${thread.id}`);
+      this.map.set(sessionId, { threadId: thread.id, cwd: useCwd });
+    }
     this.live.set(sessionId, thread);
-    return { threadId: binding.threadId, cwd: useCwd };
+    return { threadId: thread.id, cwd: useCwd };
   }
 
   async turn(sessionId: string, text: string, turnNumber = 1, onDelta?: (delta: string, time: number) => void, onEvent?: (event: DshEvent) => void, settings: { model?: string; reasoningEffort?: string } = {}): Promise<TurnOutcome> {

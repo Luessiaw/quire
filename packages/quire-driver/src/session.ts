@@ -35,8 +35,18 @@ export class CodexThread {
     return new CodexThread(rpc, started.thread.id, cwd);
   }
 
-  static async resume(rpc: JsonRpcClient, threadId: string, cwd: string): Promise<CodexThread> {
-    await rpc.request('thread/resume', { threadId, approvalsReviewer: 'user' });
+  static async resume(
+    rpc: JsonRpcClient,
+    threadId: string,
+    cwd: string,
+    settings: { sandbox?: string; approvalPolicy?: string } = {},
+  ): Promise<CodexThread> {
+    await rpc.request('thread/resume', {
+      threadId,
+      approvalsReviewer: 'user',
+      ...(settings.sandbox === undefined ? {} : { sandbox: settings.sandbox }),
+      ...(settings.approvalPolicy === undefined ? {} : { approvalPolicy: settings.approvalPolicy }),
+    });
     return new CodexThread(rpc, threadId, cwd);
   }
 
