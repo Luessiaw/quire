@@ -79,6 +79,7 @@ class CodexAgent {
       if (session !== this.session) return;
       if (event.type === 'model/selection') {
         this.selection = { model: event.data.model, reasoningEffort: event.data.reasoningEffort };
+        console.error(`[quire] model selection provider=${event.data?.provider ?? '-'} model=${event.data?.model ?? '-'} effort=${event.data?.reasoningEffort ?? '-'}`);
         return;
       }
       if (event.type === 'permission/preset') {
@@ -354,6 +355,7 @@ export class QuireFactory {
         if (seed.length > 0) await handle.append(seed);
       }
       const runner = await this.runner();
+      console.error(`[quire] initial model=${options.agentOptions?.model ?? '-'} effort=${options.agentOptions?.reasoningEffort ?? '-'}`);
       await runner.create(options.sessionId, cwd, {
         model: options.agentOptions?.model,
         reasoningEffort: options.agentOptions?.reasoningEffort,

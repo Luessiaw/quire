@@ -55,6 +55,9 @@ export class CodexThread {
     onStarted?: (turnId: string) => void,
     settings: { model?: string; reasoningEffort?: string } = {},
   ): Promise<TurnResult> {
+    if (settings.model || settings.reasoningEffort) {
+      console.error(`[quire] turn settings thread=${this.id} model=${settings.model ?? '-'} effort=${settings.reasoningEffort ?? '-'}`);
+    }
     const started = (await this.rpc.request('turn/start', {
       threadId: this.id,
       cwd: this.cwd,
