@@ -54,6 +54,6 @@ LLM adapter 接收。驱动包内部分工如下：
 - 模型与推理等级、三档权限已在真机验证：选择 `gpt-5.6-luna` / `high` 后，`model/selection` 与 turn settings 均记录该值；MCP elicitation 已实现明确拒绝。
 - DSH-only 的目标、子代理、工作流、定时、轨迹、交付物入口已隐藏并通过网页检查。
 - steer、重启恢复、真实 cancel（assistant `interrupted=true`、`turn/end` `error=interrupted`）和两会话并发已验证；queue 仅由 fake 覆盖且用户暂不需要 UI 验证。
-- token usage 映射已通过校验；`/quire/quota` 已接入输入框底部统计行，hover/点击显示 5 小时与本周刷新时间；设置页与每条回答后本轮 token 的展示尚未完成。
+- token usage 映射已通过校验；输入框底部额度行已真机验证，旧悬浮徽标移除，5 小时/本周额度及 hover/点击刷新时间 tooltip 正常；设置页与每条回答后本轮 token 的展示尚未完成。
 - 尚未固化部署入口；开发脚本包含主机特定路径与 Codex 二进制路径。
 - 前端仍由 vendor DSH 加启动 patch 交付，`packages/quire-web` 尚未建立。
