@@ -1,6 +1,11 @@
 import { QuireFactory } from './plugin.ts';
 import type { CodexRunner } from './runner.ts';
+import { quotaUiScript } from './quota-ui-script.ts';
 
+new Function(quotaUiScript);
+if (!quotaUiScript.includes('剩余额度') || !quotaUiScript.includes('刷新时间')) {
+  throw new Error('quota UI script must include the meter label and reset-time tooltip');
+}
 const appended: any[] = [];
 let seq = 0;
 const session = {
