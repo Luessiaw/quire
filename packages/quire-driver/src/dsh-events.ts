@@ -29,6 +29,7 @@ export class TurnProjector {
   private readonly tools = new Map<string, { command?: string; cwd?: string; output: string; started: boolean }>();
   private readonly usages = new Map<string, Record<string, number | undefined>>();
   private readonly times: number[] = [];
+  private assistantMessages = 0;
 
   constructor(
     private readonly threadId: string,
@@ -37,6 +38,48 @@ export class TurnProjector {
   ) {
     this.turn = turn;
     this.step = options.step ?? 1;
+  }
+
+  private streamFor(text: string): AssistantStreamRecord[] {
+    if (!text) return [];
+    return [{
+      type: 'text-chunks',
+      time0: this.times[0] ?? Date.now(),
+      index: 0,
+      dt: this.times.slice(1).map((time, index) => Math.max(0, time - this.times[index]!)),
+      texts: this.deltas.length > 0 ? [...this.deltas] : [text],
+    }];
+  }
+
+  private assistantEvent(content: any[], stream: AssistantStreamRecord[], id?: string): DshEvent {
+    return {
+      type: 'assistant/message',
+      data: {
+        turn: this.turn,
+        step: this.step,
+        stream,
+        message: {
+          id: id ?? `msg_codex_${Date.now()}_${nextMessage++}`,
+          role: 'assistant' as const,
+          content,
+          source: {
+            kind: 'model' as const,
+            provider: this.options.provider ?? 'codex',
+            model: this.options.model ?? 'codex',
+          },
+        },
+      },
+    };
+  }
+
+  flushText(): DshEvent | undefined {
+    const text = this.deltas.join('');
+    if (!text) return undefined;
+    const event = this.assistantEvent([{ type: 'text' as const, text }], this.streamFor(text));
+    this.deltas.length = 0;
+    this.times.length = 0;
+    this.assistantMessages += 1;
+    return event;
   }
 
   start(): DshEvent[] {
@@ -58,27 +101,18 @@ export class TurnProjector {
     if (notification.method === 'item/started' && params.item?.type === 'commandExecution') {
       const item = params.item;
       const args = JSON.stringify({ command: item.command, cwd: item.cwd });
+      const text = this.deltas.join('');
+      const content: any[] = [];
+      if (text) content.push({ type: 'text' as const, text });
+      content.push({ type: 'tool-call' as const, id: item.id, name: 'codex.command', arguments: args });
+      const assistant = this.assistantEvent(content, this.streamFor(text), `msg_codex_call_${item.id}`);
       this.tools.set(item.id, { command: item.command, cwd: item.cwd, output: '', started: true });
+      this.deltas.length = 0;
+      this.times.length = 0;
+      this.assistantMessages += 1;
       return {
         events: [
-          {
-            type: 'assistant/message',
-            data: {
-              turn: this.turn,
-              step: this.step,
-              stream: [],
-              message: {
-                id: `msg_codex_call_${item.id}`,
-                role: 'assistant' as const,
-                content: [{ type: 'tool-call' as const, id: item.id, name: 'codex.command', arguments: args }],
-                source: {
-                  kind: 'model' as const,
-                  provider: this.options.provider ?? 'codex',
-                  model: this.options.model ?? 'codex',
-                },
-              },
-            },
-          },
+          assistant,
           {
             type: 'tool/call',
             data: {
@@ -140,16 +174,11 @@ export class TurnProjector {
   finish(result: TurnResult, options: { model?: string; provider?: string } = {}): DshEvent[] {
     const provider = options.provider ?? this.options.provider ?? 'codex';
     const model = options.model ?? this.options.model ?? 'codex';
-    const text = this.deltas.join('') || result.text;
-    const stream: AssistantStreamRecord[] = text
-      ? [{
-        type: 'text-chunks',
-        time0: this.times[0] ?? Date.now(),
-        index: 0,
-        dt: this.times.slice(1).map((time, index) => Math.max(0, time - this.times[index]!)),
-        texts: this.deltas.length > 0 ? this.deltas : [text],
-      }]
-      : [];
+    const text = this.assistantMessages > 0
+      ? this.deltas.join('')
+      : (this.deltas.join('') || result.text);
+    const stream = this.streamFor(text);
+    const emitFinal = text.length > 0 || this.assistantMessages === 0 || result.status !== 'completed';
     const message = {
       id: `msg_codex_${Date.now()}_${nextMessage++}`,
       role: 'assistant' as const,
@@ -190,9 +219,9 @@ export class TurnProjector {
         },
       },
     }));
-    const events: DshEvent[] = [
-      ...pendingResults,
-      {
+    const events: DshEvent[] = [...pendingResults];
+    if (emitFinal) {
+      events.push({
         type: 'assistant/message',
         data: {
           turn: this.turn,
@@ -202,9 +231,9 @@ export class TurnProjector {
           ...(usage === undefined ? {} : { usage }),
           ...(result.status === 'completed' ? {} : { interrupted: true as const }),
         },
-      },
-      { type: 'step/end', data: { turn: this.turn, step: this.step } },
-    ];
+      });
+    }
+    events.push({ type: 'step/end', data: { turn: this.turn, step: this.step } });
     if (result.status === 'completed') {
       events.push({ type: 'turn/end', data: { turn: this.turn, reason: { kind: 'completed' } } });
     } else {

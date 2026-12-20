@@ -77,7 +77,9 @@ async function runLongTurn() {
 }
 
 async function runTurn() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
   notify('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'inProgress' } });
+  notify('item/agentMessage/delta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'msg-0', delta: 'pre ' });
   notify('item/started', { threadId: 'thread-1', turnId: 'turn-1', item: { type: 'commandExecution', id: 'cmd-1', command: 'pwd', cwd: '/work' } });
   const decision = await requestApproval();
   const allowed = decision?.decision === 'accept' || decision?.decision === 'acceptForSession';

@@ -15,6 +15,7 @@ export interface TurnOutcome {
 export class CodexRunner {
   private readonly live = new Map<string, CodexThread>();
   private readonly currentTurns = new Map<string, { threadId: string; turnId: string }>();
+  private readonly projectors = new Map<string, TurnProjector>();
   private approvalHandler:
     | ((request: { method: string; params: any }) => Promise<'accept' | 'acceptForSession' | 'decline' | 'cancel'>)
     | undefined;
@@ -66,6 +67,10 @@ export class CodexRunner {
         ? { permissions: {}, scope: 'turn' }
         : { decision: 'decline' });
     }
+  }
+
+  flushAssistantText(sessionId: string): DshEvent | undefined {
+    return this.projectors.get(sessionId)?.flushText();
   }
 
   async steer(sessionId: string, text: string): Promise<boolean> {
@@ -183,23 +188,28 @@ export class CodexRunner {
     this.live.set(sessionId, thread);
     const projector = new TurnProjector(thread.id, turnNumber, this.options);
     const events = [...projector.start()];
+    this.projectors.set(sessionId, projector);
     const unsubscribe = this.rpc.onNotification((message) => {
       const parsed = projector.ingest(message);
       if (parsed.delta !== undefined) onDelta?.(parsed.delta, Date.now());
       for (const event of parsed.events) onEvent?.(event);
     });
-    let result: any;
     try {
-      result = await thread.prompt(
-        text,
-        (turnId) => this.currentTurns.set(sessionId, { threadId: thread.id, turnId }),
-        settings,
-      );
+      let result: any;
+      try {
+        result = await thread.prompt(
+          text,
+          (turnId) => this.currentTurns.set(sessionId, { threadId: thread.id, turnId }),
+          settings,
+        );
+      } finally {
+        this.currentTurns.delete(sessionId);
+        unsubscribe();
+      }
+      events.push(...projector.finish(result, this.options));
+      return { threadId: thread.id, turnId: result.turnId, status: result.status, text: result.text, events };
     } finally {
-      this.currentTurns.delete(sessionId);
-      unsubscribe();
+      this.projectors.delete(sessionId);
     }
-    events.push(...projector.finish(result, this.options));
-    return { threadId: thread.id, turnId: result.turnId, status: result.status, text: result.text, events };
   }
 }

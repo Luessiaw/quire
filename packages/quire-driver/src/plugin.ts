@@ -49,6 +49,10 @@ class CodexAgent {
   private readonly queue: any[] = [];
   private turnNumber = 0;
   private streamRevision = 0;
+  private streamSegment = 0;
+  private activeStream: { attemptId: string; turn: number; step: number; chunkIndex: number } | undefined;
+  private currentTurn = 0;
+  private currentStep = 1;
   private turnActive = false;
   private settingsUpdate: Promise<void> = Promise.resolve();
   private idleWaiters: Array<() => void> = [];
@@ -114,8 +118,11 @@ class CodexAgent {
       const text = this.messageText(message);
       void (async () => {
         try {
+          const flushed = this.runner.flushAssistantText?.(this.id);
+          if (flushed) this.handleTurnEvent(flushed);
           const accepted = await this.runner.steer?.(this.id, text);
           if (accepted) {
+            this.endStream();
             this.inbox.nextStep.push(message);
             this.session.append('user/message', message, { surfaceOp: 'append' });
             console.error(`[quire] steered session ${this.id}`);
@@ -171,12 +178,68 @@ class CodexAgent {
       : String(message);
   }
 
-  private appendEvent(event: { type: string; data: any }): void {
-    if (event.type === 'assistant/message' || event.type === 'tool/result') {
-      this.session.append(event.type, event.data, { surfaceOp: 'append' });
-    } else {
-      this.session.append(event.type, event.data);
+  private appendEvent(event: { type: string; data: any }): number | undefined {
+    const stored = event.type === 'assistant/message' || event.type === 'tool/result'
+      ? this.session.append(event.type, event.data, { surfaceOp: 'append' })
+      : this.session.append(event.type, event.data);
+    if (typeof stored?.seq === 'number') return stored.seq;
+    if (event.type === 'assistant/message' && typeof (this.session as any).seq === 'number') {
+      return (this.session as any).seq - 1;
     }
+    return undefined;
+  }
+
+  private startStream(): void {
+    if (this.activeStream) return;
+    const attemptId = `attempt_${this.currentTurn}_${++this.streamSegment}`;
+    this.activeStream = {
+      attemptId,
+      turn: this.currentTurn,
+      step: this.currentStep,
+      chunkIndex: 0,
+    };
+    this.ctx.emit('agent/assistant-stream', {
+      agent: this,
+      frame: {
+        type: 'start',
+        attemptId,
+        revision: ++this.streamRevision,
+        turn: this.currentTurn,
+        step: this.currentStep,
+      },
+    });
+  }
+
+  private emitDelta(delta: string, time: number): void {
+    this.startStream();
+    const stream = this.activeStream!;
+    this.ctx.emit('agent/assistant-stream', {
+      agent: this,
+      frame: {
+        type: 'chunk', attemptId: stream.attemptId, revision: ++this.streamRevision, index: stream.chunkIndex++, time,
+        chunk: { type: 'text-delta', index: 0, text: delta },
+      },
+    });
+  }
+
+  private endStream(seq?: number): void {
+    const stream = this.activeStream;
+    if (!stream) return;
+    this.ctx.emit('agent/assistant-stream', {
+      agent: this,
+      frame: {
+        type: 'end', attemptId: stream.attemptId, revision: ++this.streamRevision, index: stream.chunkIndex,
+        outcome: seq === undefined
+          ? { kind: 'abandoned' }
+          : { kind: 'committed', eventType: 'assistant/message', seq },
+      },
+    });
+    this.activeStream = undefined;
+  }
+
+  private handleTurnEvent(event: { type: string; data: any }): void {
+    const seq = this.appendEvent(event);
+    if (event.type === 'assistant/message') this.endStream(seq);
   }
 
   private async run(): Promise<void> {
@@ -192,51 +255,28 @@ class CodexAgent {
         this.session.append('user/message', message, { surfaceOp: 'append' });
         this.session.append('turn/start', { turn });
         this.session.append('step/start', { turn, step: 1 });
-        const attemptId = `attempt_${turn}`;
-        this.ctx.emit('agent/assistant-stream', {
-          agent: this,
-          frame: { type: 'start', attemptId, revision: ++this.streamRevision, turn, step: 1 },
-        });
-        let chunkIndex = 0;
+        this.currentTurn = turn;
+        this.currentStep = 1;
         await this.settingsUpdate;
         this.turnActive = true;
         let outcome: any;
         try {
-          outcome = await this.runner.turn(this.id, text, turn, (delta, time) => {
-            this.ctx.emit('agent/assistant-stream', {
-              agent: this,
-              frame: {
-                type: 'chunk', attemptId, revision: ++this.streamRevision, index: chunkIndex++, time,
-                chunk: { type: 'text-delta', index: 0, text: delta },
-              },
-            });
-          }, (event) => this.appendEvent(event), this.selection);
+          outcome = await this.runner.turn(
+            this.id,
+            text,
+            turn,
+            (delta, time) => this.emitDelta(delta, time),
+            (event) => this.handleTurnEvent(event),
+            this.selection,
+          );
         } finally {
           this.turnActive = false;
         }
-        let assistantSeq: number | undefined;
-        let streamEnded = false;
-        const endFrame = () => {
-          this.ctx.emit('agent/assistant-stream', {
-            agent: this,
-            frame: {
-              type: 'end', attemptId, revision: ++this.streamRevision, index: chunkIndex,
-              outcome: assistantSeq === undefined
-                ? { kind: 'abandoned' }
-                : { kind: 'committed', eventType: 'assistant/message', seq: assistantSeq },
-            },
-          });
-          streamEnded = true;
-        };
         for (const event of outcome.events) {
           if (event.type === 'turn/start' || event.type === 'step/start') continue;
-          this.appendEvent(event);
-          if (event.type === 'assistant/message') {
-            assistantSeq = (this.session as any).seq - 1;
-            if (!streamEnded) endFrame();
-          }
+          this.handleTurnEvent(event);
         }
-        if (!streamEnded) endFrame();
+        this.endStream();
       }
     } finally {
       this.status = 'idle';

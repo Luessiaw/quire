@@ -40,6 +40,11 @@ const formatRows = [
     ? { surfaceOp: 'append' }
     : {}),
 }));
+const advertised = formatRows.find((row: any) => row.type === 'assistant/message'
+  && row.data?.message?.content?.some((block: any) => block.type === 'tool-call'));
+if (!advertised?.data?.message?.content?.some((block: any) => block.type === 'text' && block.text === 'pre ')) {
+  throw new Error('text before a tool call must be committed with the tool-call advertisement');
+}
 const restore = sessionFormatCatalog.createRestore({
   type: 'session', version: 4, id: 'fake-format', createdAt: 1, delegationDepth: 0, isSeeded: false,
 }, { recovery: 'strict', validation: 'current' });

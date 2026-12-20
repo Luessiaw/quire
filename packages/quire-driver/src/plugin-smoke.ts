@@ -18,11 +18,94 @@ const sessions = {
   get: () => session,
 };
 const ownerCtx = { sessions };
+let longTurnNumber = 0;
+let resolveLongTurn: (() => void) | undefined;
+let markLongEntered: (() => void) | undefined;
+const longEntered = new Promise<void>((resolve) => { markLongEntered = resolve; });
 const fakeRunner = {
   async create() { return { threadId: 'thread-1' }; },
   async resume() { return { threadId: 'thread-1', cwd: '/work' }; },
   async interrupt() {},
-  async turn(_sessionId: string, _text: string, _turn: number, onDelta?: (delta: string, time: number) => void) {
+  flushAssistantText() {
+    return {
+      type: 'assistant/message',
+      data: {
+        turn: longTurnNumber, step: 1,
+        stream: [{ type: 'text-chunks', time0: 1, index: 0, dt: [], texts: ['before '] }],
+        message: {
+          id: 'flushed', role: 'assistant',
+          content: [{ type: 'text', text: 'before ' }],
+          source: { kind: 'model', provider: 'codex', model: 'm' },
+        },
+      },
+    };
+  },
+  async steer() {
+    setTimeout(() => {
+      const resolve = resolveLongTurn;
+      resolveLongTurn = undefined;
+      resolve?.();
+    }, 0);
+    return true;
+  },
+  async turn(
+    _sessionId: string,
+    text: string,
+    turn: number,
+    onDelta?: (delta: string, time: number) => void,
+    onEvent?: (event: any) => void,
+  ) {
+    if (text === 'long') {
+      longTurnNumber = turn;
+      onDelta?.('before ', 1);
+      const done = new Promise<void>((resolve) => { resolveLongTurn = resolve; });
+      markLongEntered?.();
+      await done;
+      onDelta?.('after ', 2);
+      return {
+        threadId: 'thread-1', turnId: `turn-${turn}`, status: 'completed', text: 'after ',
+        events: [
+          { type: 'turn/start', data: { turn } },
+          { type: 'step/start', data: { turn, step: 1 } },
+          { type: 'assistant/message', data: { turn, step: 1, message: { id: 'after', role: 'assistant', content: [{ type: 'text', text: 'after ' }], source: { kind: 'model', provider: 'codex', model: 'm' } }, stream: [{ type: 'text-chunks', time0: 2, index: 0, dt: [], texts: ['after '] }] } },
+          { type: 'step/end', data: { turn, step: 1 } },
+          { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } },
+        ],
+      };
+    }
+    if (text === 'tool') {
+      const callId = 'call-tool';
+      const preamble = 'pre ';
+      onDelta?.(preamble, 1);
+      onEvent?.({
+        type: 'assistant/message',
+        data: {
+          turn, step: 1,
+          stream: [{ type: 'text-chunks', time0: 1, index: 0, dt: [], texts: [preamble] }],
+          message: {
+            id: 'tool-advert', role: 'assistant',
+            content: [{ type: 'text', text: preamble }, { type: 'tool-call', id: callId, name: 'codex.command', arguments: '{}' }],
+            source: { kind: 'model', provider: 'codex', model: 'm' },
+          },
+        },
+      });
+      onEvent?.({ type: 'tool/call', data: { turn, step: 1, callId, name: 'codex.command', arguments: '{}' } });
+      onEvent?.({
+        type: 'tool/result',
+        data: { turn, step: 1, message: { id: 'tool-result', role: 'tool', source: { kind: 'tool', callId }, toolCallId: callId, content: [{ type: 'text', text: 'out' }] } },
+      });
+      onDelta?.('pong', 2);
+      return {
+        threadId: 'thread-1', turnId: `turn-${turn}`, status: 'completed', text: 'pre pong',
+        events: [
+          { type: 'turn/start', data: { turn } },
+          { type: 'step/start', data: { turn, step: 1 } },
+          { type: 'assistant/message', data: { turn, step: 1, message: { id: 'final', role: 'assistant', content: [{ type: 'text', text: 'pong' }], source: { kind: 'model', provider: 'codex', model: 'm' } }, stream: [{ type: 'text-chunks', time0: 2, index: 0, dt: [], texts: ['pong'] }] } },
+          { type: 'step/end', data: { turn, step: 1 } },
+          { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } },
+        ],
+      };
+    }
     for (const [index, delta] of ['p', 'o', 'n', 'g'].entries()) onDelta?.(delta, index + 1);
     return {
       threadId: 'thread-1', turnId: 'turn-1', status: 'completed', text: 'pong',
@@ -79,6 +162,40 @@ if (!frames.filter((frame) => frame.type === 'chunk').every((frame) => frame.chu
 if (frames.at(-1)?.index !== 4) throw new Error('end frame must report four chunks');
 if (createdHeaders.length !== 1) throw new Error('creation must take a persistence write handle');
 if (seedAppended.length !== 1) throw new Error('pre-publication seed events must be stored');
+
+const beforeSecondFrames = frames.length;
+const beforeSecondEvents = appended.length;
+agent.followup({ content: [{ type: 'text', text: 'tool' }] });
+await agent.whenIdle();
+const secondFrames = frames.slice(beforeSecondFrames).map((frame) => `${frame.type}@${frame.revision}`);
+console.log('tool frames:', secondFrames.join(', '));
+if (JSON.stringify(secondFrames) !== JSON.stringify(['start@7', 'chunk@8', 'end@9', 'start@10', 'chunk@11', 'end@12'])) {
+  throw new Error('tool-call assistant message must close one stream and start another');
+}
+const secondEventTypes = appended.slice(beforeSecondEvents).map((event) => event.type);
+console.log('tool events:', secondEventTypes.join(', '));
+if (JSON.stringify(secondEventTypes) !== JSON.stringify([
+  'user/message', 'turn/start', 'step/start', 'assistant/message', 'tool/call', 'tool/result',
+  'assistant/message', 'step/end', 'turn/end',
+])) throw new Error('tool-call assistant message ordering is wrong');
+
+const beforeLongFrames = frames.length;
+const beforeLongEvents = appended.length;
+agent.followup({ content: [{ type: 'text', text: 'long' }] });
+await longEntered;
+agent.steer({ content: [{ type: 'text', text: 'steer' }] });
+await agent.whenIdle();
+const longFrames = frames.slice(beforeLongFrames).map((frame) => `${frame.type}@${frame.revision}`);
+console.log('steer frames:', longFrames.join(', '));
+if (JSON.stringify(longFrames) !== JSON.stringify(['start@13', 'chunk@14', 'end@15', 'start@16', 'chunk@17', 'end@18'])) {
+  throw new Error('steer must close the pre-steer stream and start a post-steer stream');
+}
+const longEventTypes = appended.slice(beforeLongEvents).map((event) => event.type);
+console.log('steer events:', longEventTypes.join(', '));
+if (JSON.stringify(longEventTypes) !== JSON.stringify([
+  'user/message', 'turn/start', 'step/start', 'assistant/message', 'user/message',
+  'assistant/message', 'step/end', 'turn/end',
+])) throw new Error('steer must commit pre-steer assistant text before the user message');
 await dispose();
 if (!handleClosed) throw new Error('dispose must close the persistence handle');
 
