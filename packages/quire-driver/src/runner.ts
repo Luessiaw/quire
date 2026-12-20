@@ -12,6 +12,18 @@ export interface TurnOutcome {
   events: DshEvent[];
 }
 
+function sandboxPolicyFor(mode: string, cwd: string): Record<string, unknown> {
+  if (mode === 'read-only') return { type: 'readOnly', networkAccess: false };
+  if (mode === 'danger-full-access') return { type: 'dangerFullAccess' };
+  return {
+    type: 'workspaceWrite',
+    writableRoots: [cwd],
+    networkAccess: false,
+    excludeTmpdirEnvVar: false,
+    excludeSlashTmp: false,
+  };
+}
+
 export class CodexRunner {
   private readonly live = new Map<string, CodexThread>();
   private readonly currentTurns = new Map<string, { threadId: string; turnId: string }>();
@@ -99,19 +111,19 @@ export class CodexRunner {
     const binding = this.map.get(sessionId);
     if (!binding) return;
     try {
-      await this.rpc.request('thread/resume', {
+      await this.rpc.request('thread/settings/update', {
         threadId: binding.threadId,
-        cwd: binding.cwd,
         approvalsReviewer: 'user',
-        ...(settings.sandbox === undefined ? {} : { sandbox: settings.sandbox }),
         ...(settings.approvalPolicy === undefined ? {} : { approvalPolicy: settings.approvalPolicy }),
-        excludeTurns: true,
+        ...(settings.sandbox === undefined ? {} : { sandboxPolicy: sandboxPolicyFor(settings.sandbox, binding.cwd) }),
       });
     } catch (error) {
       if (!/no rollout found/i.test(String(error))) throw error;
+      const model = this.sessionModels.get(sessionId);
       const thread = await CodexThread.start(this.rpc, binding.cwd, {
-        sandbox: settings.sandbox,
-        approvalPolicy: settings.approvalPolicy,
+        ...(settings.sandbox === undefined ? {} : { sandbox: settings.sandbox }),
+        ...(settings.approvalPolicy === undefined ? {} : { approvalPolicy: settings.approvalPolicy }),
+        ...(model === undefined ? {} : { model }),
       });
       console.error(`[quire] thread replaced for ${sessionId}: ${binding.threadId} -> ${thread.id}`);
       this.live.set(sessionId, thread);

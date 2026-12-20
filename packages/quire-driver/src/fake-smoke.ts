@@ -23,6 +23,11 @@ runner.onApproval(async () => 'accept');
 console.log('models:', JSON.stringify(await runner.models()));
 console.log('limits:', JSON.stringify(await runner.rateLimits()));
 await runner.create('session-1', '/work', { model: 'fake-model', reasoningEffort: 'high' });
+const threadBeforeSettings = (runner as any).map.get('session-1').threadId;
+await runner.updateSettings('session-1', { sandbox: 'read-only', approvalPolicy: 'on-request' });
+if ((runner as any).map.get('session-1').threadId !== threadBeforeSettings) {
+  throw new Error('permission update must not replace the thread');
+}
 const live: any[] = [];
 const outcome = await runner.turn('session-1', 'run pwd', 1, undefined, (event) => live.push(event));
 console.log('turn:', outcome.status, JSON.stringify(outcome.text));

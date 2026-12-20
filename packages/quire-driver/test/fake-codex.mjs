@@ -155,7 +155,14 @@ rl.on('line', (line) => {
       respond(message.id, { thread: { id: 'thread-1' }, model: message.params?.model ?? 'fake-model' });
       break;
     case 'thread/resume':
-      respond(message.id, { thread: { id: message.params?.threadId ?? 'thread-1' }, model: 'fake-model' });
+      if (message.params?.excludeTurns) {
+        send({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'no rollout found' } });
+      } else {
+        respond(message.id, { thread: { id: message.params?.threadId ?? 'thread-1' }, model: 'fake-model' });
+      }
+      break;
+    case 'thread/settings/update':
+      respond(message.id, {});
       break;
     case 'turn/start': {
       const text = Array.isArray(message.params?.input)

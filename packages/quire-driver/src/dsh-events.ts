@@ -49,6 +49,20 @@ function parseFileDiff(diff: unknown): { oldText: string | null; newText: string
   };
 }
 
+function diffShape(diff: string): string {
+  return diff.replace(/\r\n/g, '\n').split('\n').slice(0, 8).map((line) => {
+    let marker = 'raw';
+    if (line.startsWith('@@')) marker = '@@';
+    else if (line.startsWith('+++')) marker = '+++';
+    else if (line.startsWith('---')) marker = '---';
+    else if (line.startsWith('***')) marker = '***';
+    else if (line.startsWith('+')) marker = '+';
+    else if (line.startsWith('-')) marker = '-';
+    else if (line.startsWith(' ')) marker = ' ';
+    return `${marker}${line.length}`;
+  }).join('|');
+}
+
 let nextMessage = 1;
 
 export class TurnProjector {
@@ -155,8 +169,19 @@ export class TurnProjector {
     return { name, arguments: JSON.stringify(args), meta: { diffs }, summary };
   }
 
+  private debugFileChanges(changes: FileChange[]): void {
+    for (const change of changes) {
+      const kind = change.kind?.type;
+      const parsed = parseFileDiff(change.diff);
+      if (kind !== 'delete' && parsed.newText.length === 0 && typeof change.diff === 'string' && change.diff.length > 0) {
+        console.error(`[quire] fileChange parse-empty path=${change.path ?? '-'} kind=${kind ?? '-'} diffLen=${change.diff.length} shape=${diffShape(change.diff)}`);
+      }
+    }
+  }
+
   private startFileTool(itemId: string, changes: FileChange[]): DshEvent[] {
     if (this.tools.has(itemId) || changes.length === 0) return [];
+    this.debugFileChanges(changes);
     const view = this.fileToolView(changes);
     const text = this.deltas.join('');
     const content: any[] = [];
