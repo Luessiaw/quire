@@ -17,7 +17,13 @@ export class CodexThread {
     readonly cwd: string,
     readonly model?: string,
   ) {
-    rpc.onNotification((message) => this.consume(message));
+    rpc.onNotification((message) => {
+      this.consume(message);
+      if (message.method === 'thread/settings/updated' && (message.params as any)?.threadId === this.id) {
+        const settings = (message.params as any)?.threadSettings ?? {};
+        console.error(`[quire] thread settings updated thread=${this.id} model=${settings.model ?? '-'} effort=${settings.effort ?? '-'} sandbox=${settings.sandboxPolicy?.type ?? '-'} approval=${settings.approvalPolicy ?? '-'} reviewer=${settings.approvalsReviewer ?? '-'}`);
+      }
+    });
   }
 
   static async start(
