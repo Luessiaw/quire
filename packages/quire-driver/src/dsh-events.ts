@@ -57,15 +57,36 @@ export class TurnProjector {
     }
     if (notification.method === 'item/started' && params.item?.type === 'commandExecution') {
       const item = params.item;
+      const args = JSON.stringify({ command: item.command, cwd: item.cwd });
       this.tools.set(item.id, { command: item.command, cwd: item.cwd, output: '', started: true });
       return {
-        events: [{
-          type: 'tool/call',
-          data: {
-            turn: this.turn, step: this.step, callId: item.id, name: 'codex.command',
-            arguments: JSON.stringify({ command: item.command, cwd: item.cwd }),
+        events: [
+          {
+            type: 'assistant/message',
+            data: {
+              turn: this.turn,
+              step: this.step,
+              stream: [],
+              message: {
+                id: `msg_codex_call_${item.id}`,
+                role: 'assistant' as const,
+                content: [{ type: 'tool-call' as const, id: item.id, name: 'codex.command', arguments: args }],
+                source: {
+                  kind: 'model' as const,
+                  provider: this.options.provider ?? 'codex',
+                  model: this.options.model ?? 'codex',
+                },
+              },
+            },
           },
-        }],
+          {
+            type: 'tool/call',
+            data: {
+              turn: this.turn, step: this.step, callId: item.id, name: 'codex.command',
+              arguments: args,
+            },
+          },
+        ],
       };
     }
     if (notification.method === 'thread/tokenUsage/updated') {
@@ -100,6 +121,7 @@ export class TurnProjector {
         toolCallId: item.id,
         ...(exitCode !== undefined && exitCode !== 0 ? { isError: true } : {}),
       };
+      this.tools.delete(item.id);
       return {
         events: [{
           type: 'tool/result',
@@ -148,7 +170,28 @@ export class TurnProjector {
         ...(raw.totalTokens !== undefined ? { totalTokens: raw.totalTokens } : {}),
       }
       : undefined;
+    const pendingResults: DshEvent[] = [...this.tools.keys()].map((id) => ({
+      type: 'tool/result',
+      data: {
+        turn: this.turn,
+        step: this.step,
+        message: {
+          id: `msg_codex_tool_${id}`,
+          role: 'tool' as const,
+          content: [{ type: 'text' as const, text: '工具调用在 turn 结束前未返回结果。' }],
+          source: { kind: 'tool' as const, callId: id },
+          toolCallId: id,
+          isError: true,
+        },
+        error: {
+          name: 'CodexInterrupted',
+          code: 'ABORTED',
+          reason: 'tool call did not settle before turn end',
+        },
+      },
+    }));
     const events: DshEvent[] = [
+      ...pendingResults,
       {
         type: 'assistant/message',
         data: {
