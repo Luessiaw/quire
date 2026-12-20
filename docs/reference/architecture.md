@@ -50,8 +50,8 @@ LLM adapter 接收。驱动包内部分工如下：
   `approval/asked` 与 `approval/decided`。
 - 权限三档映射已在真实会话验证：`read-only` 下沙箱升级会发出审批请求；审批路由
   必须显式设置 `approvalsReviewer=user`（见 `docs/decisions/0002-codex-approval-reviewer.md`）。
-- 模型与推理等级已接通；工具卡 presenter 与旧会话读取尚未完成；MCP elicitation
-  已实现明确拒绝并通过 fake server 模拟。
+- 模型与推理等级、三档权限已在真机验证：选择 `gpt-5.6-luna` / `high` 后，`model/selection` 与 turn settings 均记录该值；MCP elicitation 已实现明确拒绝。
+- DSH-only 的目标、子代理、工作流、定时、轨迹、交付物入口已隐藏并通过网页检查。
 - steer、重启恢复、真实 cancel（assistant `interrupted=true`、`turn/end` `error=interrupted`）和两会话并发已验证；queue 仅由 fake 覆盖且用户暂不需要 UI 验证。
 - token usage 映射已通过校验；`/quire/quota` 与输入区额度徽标已接，设置页与每条回答后
   的展示尚未完成。
