@@ -103,12 +103,12 @@ const fakeRunner = {
           stream: [{ type: 'text-chunks', time0: 1, index: 0, dt: [], texts: [preamble] }],
           message: {
             id: 'tool-advert', role: 'assistant',
-            content: [{ type: 'text', text: preamble }, { type: 'tool-call', id: callId, name: 'codex.command', arguments: '{}' }],
+            content: [{ type: 'text', text: preamble }, { type: 'tool-call', id: callId, name: 'bash', arguments: '{}' }],
             source: { kind: 'model', provider: 'codex', model: 'm' },
           },
         },
       });
-      onEvent?.({ type: 'tool/call', data: { turn, step: 1, callId, name: 'codex.command', arguments: '{}' } });
+      onEvent?.({ type: 'tool/call', data: { turn, step: 1, callId, name: 'bash', arguments: '{}' } });
       onEvent?.({
         type: 'tool/result',
         data: { turn, step: 1, message: { id: 'tool-result', role: 'tool', source: { kind: 'tool', callId }, toolCallId: callId, content: [{ type: 'text', text: 'out' }] } },

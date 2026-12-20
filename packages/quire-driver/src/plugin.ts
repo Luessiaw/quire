@@ -101,7 +101,7 @@ class CodexAgent {
         ? 'codex.fileChange'
         : method === 'item/permissions/requestApproval'
           ? 'codex.permissions'
-          : 'codex.command';
+          : 'bash';
       const outcome = await approval.request({
         agent: this,
         toolName,

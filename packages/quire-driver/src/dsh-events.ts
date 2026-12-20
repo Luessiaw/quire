@@ -20,15 +20,46 @@ export interface ProjectorOptions {
   step?: number;
 }
 
+type FileChange = {
+  path?: string;
+  kind?: { type?: string; move_path?: string | null };
+  diff?: string;
+};
+
+function parseFileDiff(diff: unknown): { oldText: string | null; newText: string } {
+  if (typeof diff !== 'string') return { oldText: null, newText: '' };
+  const lines = diff.replace(/\r\n/g, '\n').split('\n');
+  const firstHunk = lines.findIndex((line) => line.startsWith('@@'));
+  const relevant = firstHunk === -1 ? lines : lines.slice(firstHunk + 1);
+  const oldLines: string[] = [];
+  const newLines: string[] = [];
+  for (const line of relevant) {
+    if (line.startsWith('@@') || line.startsWith('\\')) continue;
+    if (firstHunk === -1 && (line.startsWith('diff --git ') || line.startsWith('--- ') || line.startsWith('+++ ') || line.startsWith('index '))) continue;
+    if (line.startsWith('+')) newLines.push(line.slice(1));
+    else if (line.startsWith('-')) oldLines.push(line.slice(1));
+    else if (line.startsWith(' ')) {
+      oldLines.push(line.slice(1));
+      newLines.push(line.slice(1));
+    }
+  }
+  return {
+    oldText: oldLines.length > 0 ? oldLines.join('\n') : null,
+    newText: newLines.join('\n'),
+  };
+}
+
 let nextMessage = 1;
 
 export class TurnProjector {
   private readonly turn: number;
   private step: number;
   private readonly deltas: string[] = [];
-  private readonly tools = new Map<string, { command?: string; cwd?: string; output: string; started: boolean }>();
+  private readonly tools = new Map<string, { command?: string; cwd?: string; output: string; started: boolean; file?: boolean }>();
+  private readonly fileItems = new Map<string, FileChange[]>();
   private readonly usages = new Map<string, Record<string, number | undefined>>();
   private readonly times: number[] = [];
+  private readonly reasoningParts = new Map<number, string>();
   private assistantMessages = 0;
   private stepAssistantCount = 0;
 
@@ -63,7 +94,19 @@ export class TurnProjector {
     }];
   }
 
+  private takeReasoning(): any[] {
+    if (this.reasoningParts.size === 0) return [];
+    const text = [...this.reasoningParts.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([, value]) => value)
+      .filter(Boolean)
+      .join('\n');
+    this.reasoningParts.clear();
+    return text ? [{ type: 'reasoning' as const, text }] : [];
+  }
+
   private assistantEvent(content: any[], stream: AssistantStreamRecord[], id?: string): DshEvent {
+    const blocks = [...this.takeReasoning(), ...content];
     return {
       type: 'assistant/message',
       data: {
@@ -79,7 +122,7 @@ export class TurnProjector {
         message: {
           id: id ?? `msg_codex_${Date.now()}_${nextMessage++}`,
           role: 'assistant' as const,
-          content,
+          content: blocks,
           source: {
             kind: 'model' as const,
             provider: this.options.provider ?? 'codex',
@@ -88,6 +131,78 @@ export class TurnProjector {
         },
       },
     };
+  }
+
+  private fileToolView(changes: FileChange[]): { name: 'edit' | 'write'; arguments: string; meta: { diffs: any[] }; summary: string } {
+    const first = changes[0]!;
+    const firstParsed = parseFileDiff(first.diff);
+    const allAdd = changes.every((change) => change.kind?.type === 'add');
+    const name = allAdd ? 'write' : 'edit';
+    const filePath = first.path ?? '';
+    const args = name === 'write'
+      ? { file_path: filePath, content: firstParsed.newText }
+      : { file_path: filePath, old_string: firstParsed.oldText ?? '', new_string: firstParsed.newText };
+    const diffs = changes.map((change) => {
+      const parsed = parseFileDiff(change.diff);
+      const kind = change.kind?.type;
+      return {
+        path: change.path ?? '',
+        oldText: kind === 'add' ? null : parsed.oldText,
+        newText: kind === 'delete' ? '' : parsed.newText,
+      };
+    });
+    const summary = changes.map((change) => change.path ?? '').filter(Boolean).join('\n') || '文件变更';
+    return { name, arguments: JSON.stringify(args), meta: { diffs }, summary };
+  }
+
+  private startFileTool(itemId: string, changes: FileChange[]): DshEvent[] {
+    if (this.tools.has(itemId) || changes.length === 0) return [];
+    const view = this.fileToolView(changes);
+    const text = this.deltas.join('');
+    const content: any[] = [];
+    if (text) content.push({ type: 'text' as const, text });
+    content.push({ type: 'tool-call' as const, id: itemId, name: view.name, arguments: view.arguments });
+    const events = this.stepTransition();
+    const assistant = this.assistantEvent(content, this.streamFor(text), `msg_codex_call_${itemId}`);
+    this.tools.set(itemId, { output: '', started: true, file: true });
+    this.deltas.length = 0;
+    this.times.length = 0;
+    this.assistantMessages += 1;
+    this.stepAssistantCount += 1;
+    events.push(assistant);
+    events.push({
+      type: 'tool/call',
+      data: {
+        turn: this.turn, step: this.step, callId: itemId, name: view.name, arguments: view.arguments,
+      },
+    });
+    return events;
+  }
+
+  private finishFileTool(itemId: string, changes: FileChange[], status: string): DshEvent[] {
+    this.fileItems.delete(itemId);
+    if (!this.tools.has(itemId) || changes.length === 0) return [];
+    const view = this.fileToolView(changes);
+    const failed = status === 'failed' || status === 'declined';
+    const message = {
+      id: `msg_codex_tool_${itemId}`,
+      role: 'tool' as const,
+      content: [{ type: 'text' as const, text: view.summary }],
+      source: { kind: 'tool' as const, callId: itemId },
+      toolCallId: itemId,
+      ...(failed ? { isError: true } : {}),
+    };
+    this.tools.delete(itemId);
+    return [{
+      type: 'tool/result',
+      data: {
+        turn: this.turn,
+        step: this.step,
+        message,
+        meta: view.meta,
+        ...(failed ? { error: { name: 'CodexFileChange', code: 'FAILED', reason: `file change ${status}` } } : {}),
+      },
+    }];
   }
 
   flushText(): DshEvent[] {
@@ -120,13 +235,24 @@ export class TurnProjector {
       this.times.push(Date.now());
       return { delta: params.delta, events };
     }
+    if (notification.method === 'item/reasoning/summaryTextDelta') {
+      if (typeof params.delta !== 'string' || params.delta.length === 0) return { events: [] };
+      const index = typeof params.summaryIndex === 'number' ? params.summaryIndex : 0;
+      this.reasoningParts.set(index, (this.reasoningParts.get(index) ?? '') + params.delta);
+      return { events: [] };
+    }
+    if (notification.method === 'item/reasoning/summaryPartAdded') {
+      const index = typeof params.summaryIndex === 'number' ? params.summaryIndex : 0;
+      if (!this.reasoningParts.has(index)) this.reasoningParts.set(index, '');
+      return { events: [] };
+    }
     if (notification.method === 'item/started' && params.item?.type === 'commandExecution') {
       const item = params.item;
-      const args = JSON.stringify({ command: item.command, cwd: item.cwd });
+      const args = JSON.stringify({ command: item.command, description: 'Codex command', workdir: item.cwd });
       const text = this.deltas.join('');
       const content: any[] = [];
       if (text) content.push({ type: 'text' as const, text });
-      content.push({ type: 'tool-call' as const, id: item.id, name: 'codex.command', arguments: args });
+      content.push({ type: 'tool-call' as const, id: item.id, name: 'bash', arguments: args });
       const events = this.stepTransition();
       const assistant = this.assistantEvent(content, this.streamFor(text), `msg_codex_call_${item.id}`);
       this.tools.set(item.id, { command: item.command, cwd: item.cwd, output: '', started: true });
@@ -138,11 +264,24 @@ export class TurnProjector {
       events.push({
         type: 'tool/call',
         data: {
-          turn: this.turn, step: this.step, callId: item.id, name: 'codex.command',
+          turn: this.turn, step: this.step, callId: item.id, name: 'bash',
           arguments: args,
         },
       });
       return { events };
+    }
+    if (notification.method === 'item/started' && params.item?.type === 'fileChange') {
+      const item = params.item;
+      const changes: FileChange[] = Array.isArray(item.changes) ? item.changes : [];
+      this.fileItems.set(item.id, changes);
+      return { events: this.startFileTool(item.id, changes) };
+    }
+    if (notification.method === 'item/fileChange/patchUpdated') {
+      const itemId = params.itemId;
+      if (typeof itemId !== 'string' || (!this.fileItems.has(itemId) && !this.tools.has(itemId))) return { events: [] };
+      const changes: FileChange[] = Array.isArray(params.changes) ? params.changes : [];
+      this.fileItems.set(itemId, changes);
+      return { events: this.startFileTool(itemId, changes) };
     }
     if (notification.method === 'thread/tokenUsage/updated') {
       const usage = params.tokenUsage?.last ?? params.tokenUsage?.total;
@@ -189,6 +328,13 @@ export class TurnProjector {
         }],
       };
     }
+    if (notification.method === 'item/completed' && params.item?.type === 'fileChange') {
+      const item = params.item;
+      const changes: FileChange[] = Array.isArray(item.changes) ? item.changes : (this.fileItems.get(item.id) ?? []);
+      const events = this.startFileTool(item.id, changes);
+      events.push(...this.finishFileTool(item.id, changes, item.status ?? 'completed'));
+      return { events };
+    }
     return { events: [] };
   }
 
@@ -199,12 +345,6 @@ export class TurnProjector {
       ? this.deltas.join('')
       : (this.deltas.join('') || result.text);
     const stream = this.streamFor(text);
-    const message = {
-      id: `msg_codex_${Date.now()}_${nextMessage++}`,
-      role: 'assistant' as const,
-      content: text ? [{ type: 'text' as const, text }] : [],
-      source: { kind: 'model' as const, provider, model },
-    };
     const raw = this.usages.get(result.turnId);
     const cached = raw?.cachedInputTokens ?? 0;
     const cacheWrite = raw?.cacheWriteInputTokens ?? 0;
@@ -221,7 +361,7 @@ export class TurnProjector {
         ...(raw.totalTokens !== undefined && raw.totalTokens === breakdownTotal ? { totalTokens: raw.totalTokens } : {}),
       }
       : undefined;
-    const emitFinal = text.length > 0 || this.assistantMessages === 0 || result.status !== 'completed' || usage !== undefined;
+    const emitFinal = text.length > 0 || this.assistantMessages === 0 || result.status !== 'completed' || usage !== undefined || this.reasoningParts.size > 0;
     const pendingResults: DshEvent[] = [...this.tools.keys()].map((id) => ({
       type: 'tool/result',
       data: {
@@ -244,7 +384,15 @@ export class TurnProjector {
     }));
     const events: DshEvent[] = [...pendingResults];
     this.tools.clear();
+    this.fileItems.clear();
     if (emitFinal) {
+      const content = [...this.takeReasoning(), ...(text ? [{ type: 'text' as const, text }] : [])];
+      const message = {
+        id: `msg_codex_${Date.now()}_${nextMessage++}`,
+        role: 'assistant' as const,
+        content,
+        source: { kind: 'model' as const, provider, model },
+      };
       events.push(...this.stepTransition());
       events.push({
         type: 'assistant/message',

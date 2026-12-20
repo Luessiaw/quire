@@ -47,6 +47,9 @@ const advertised = formatRows.find((row: any) => row.type === 'assistant/message
 if (!advertised?.data?.message?.content?.some((block: any) => block.type === 'text' && block.text === 'pre ')) {
   throw new Error('text before a tool call must be committed with the tool-call advertisement');
 }
+if (!advertised?.data?.message?.content?.some((block: any) => block.type === 'reasoning' && block.text === 'think harder')) {
+  throw new Error('reasoning summary must be committed with the assistant message');
+}
 const assistantRows = formatRows.filter((row: any) => row.type === 'assistant/message');
 if (assistantRows.length < 2 || assistantRows[0].data.step === assistantRows[1].data.step) {
   throw new Error('each assistant message must occupy its own step');
@@ -99,11 +102,44 @@ const interrupted = await longInterrupt;
 console.log('turn5:', interrupted.status, JSON.stringify(interrupted.text));
 if (interrupted.status !== 'interrupted') throw new Error('interrupt did not stop the turn');
 
+const fileLive: any[] = [];
+const fileOutcome = await runner.turn('session-1', 'file-change', 6, undefined, (event) => fileLive.push(event));
+const fileCall = fileLive.find((event) => event.type === 'tool/call');
+if ((fileCall?.data as any)?.name !== 'edit') throw new Error('file change must use the DSH edit presenter');
+const fileArgs = JSON.parse((fileCall?.data as any)?.arguments ?? '{}');
+if (fileArgs.file_path !== '/work/a.txt' || fileArgs.old_string !== 'keep\nold' || fileArgs.new_string !== 'keep\nnew') {
+  throw new Error('file change arguments mismatch');
+}
+const fileResult = fileLive.find((event) => event.type === 'tool/result');
+const fileDiff = (fileResult?.data as any)?.meta?.diffs?.[0];
+if (fileDiff?.path !== '/work/a.txt' || fileDiff?.oldText !== 'keep\nold' || fileDiff?.newText !== 'keep\nnew') {
+  throw new Error('file change diff metadata mismatch');
+}
+const fileRows = [
+  ...fileOutcome.events.slice(0, 2),
+  { type: 'user/message', data: { id: 'u2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'file-change' }] } },
+  ...fileLive,
+  ...fileOutcome.events.slice(2),
+].map((event: any) => ({
+  type: event.type,
+  data: event.data,
+  ...(event.type === 'user/message' || event.type === 'assistant/message' || event.type === 'tool/result'
+    ? { surfaceOp: 'append' }
+    : {}),
+}));
+const fileRestore = sessionFormatCatalog.createRestore({
+  type: 'session', version: 4, id: 'fake-file-format', createdAt: 1, delegationDepth: 0, isSeeded: false,
+}, { recovery: 'strict', validation: 'current' });
+for (const [seq, row] of fileRows.entries()) {
+  fileRestore.decodeRow(JSON.parse(JSON.stringify(sessionFormatCatalog.encodeCurrentEvent({ ...row, seq, time: seq + 1 }))));
+}
+console.log('file format: valid events=', fileRows.length);
+
 const resumedRunner = new CodexRunner(rpc, map, { provider: 'codex', model: 'default-model' });
 const resumed = await resumedRunner.resume('session-1');
 console.log('resumed:', resumed.threadId);
 if (resumed.threadId !== 'thread-1') throw new Error('resume mismatch');
-const resumedTurn = await resumedRunner.turn('session-1', 'run pwd again', 6, undefined, () => {});
+const resumedTurn = await resumedRunner.turn('session-1', 'run pwd again', 7, undefined, () => {});
 const resumedAssistant = [...resumedTurn.events].reverse().find((event) => event.type === 'assistant/message');
 if ((resumedAssistant?.data.message as any)?.source?.model !== 'fake-model') {
   throw new Error('resumed turn must attribute usage to the thread model');

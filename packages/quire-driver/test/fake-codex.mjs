@@ -79,6 +79,9 @@ async function runLongTurn() {
 async function runTurn() {
   await new Promise((resolve) => setTimeout(resolve, 0));
   notify('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'inProgress' } });
+  notify('item/reasoning/summaryPartAdded', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'reasoning-1', summaryIndex: 0 });
+  notify('item/reasoning/summaryTextDelta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'reasoning-1', summaryIndex: 0, delta: 'think ' });
+  notify('item/reasoning/summaryTextDelta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'reasoning-1', summaryIndex: 0, delta: 'harder' });
   notify('item/agentMessage/delta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'msg-0', delta: 'pre ' });
   notify('item/started', { threadId: 'thread-1', turnId: 'turn-1', item: { type: 'commandExecution', id: 'cmd-1', command: 'pwd', cwd: '/work' } });
   const decision = await requestApproval();
@@ -92,6 +95,25 @@ async function runTurn() {
   notify('thread/tokenUsage/updated', {
     threadId: 'thread-1', turnId: 'turn-1',
     tokenUsage: { last: { inputTokens: 100, cachedInputTokens: 80, cacheWriteInputTokens: 0, outputTokens: 2, reasoningOutputTokens: 0, totalTokens: 102 } },
+  });
+  notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } });
+}
+
+async function runFileChangeTurn() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  notify('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'inProgress' } });
+  const changes = [{
+    path: '/work/a.txt',
+    kind: { type: 'update', move_path: null },
+    diff: '@@ -1,2 +1,2 @@\n keep\n-old\n+new',
+  }];
+  notify('item/started', {
+    threadId: 'thread-1', turnId: 'turn-1',
+    item: { type: 'fileChange', id: 'patch-1', status: 'inProgress', changes },
+  });
+  notify('item/completed', {
+    threadId: 'thread-1', turnId: 'turn-1',
+    item: { type: 'fileChange', id: 'patch-1', status: 'completed', changes },
   });
   notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } });
 }
@@ -142,6 +164,7 @@ rl.on('line', (line) => {
       respond(message.id, { turn: { id: 'turn-1' } });
       if (text.includes('mcp-elicitation')) void runElicitationTurn();
       else if (text.includes('long-turn')) void runLongTurn();
+      else if (text.includes('file-change')) void runFileChangeTurn();
       else void runTurn();
       break;
     }
