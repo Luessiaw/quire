@@ -2,6 +2,7 @@ import type { CodexRunner } from './runner.ts';
 import { ThreadMap } from './thread-map.ts';
 import { CodexRunner as Runner } from './runner.ts';
 import { JsonRpcClient, spawnAppServer } from './rpc.ts';
+import { quotaUiScript } from './quota-ui-script.ts';
 // @ts-expect-error -- vendored DSH module; the driver deliberately has no package dependency on DSH
 import { createScope } from '../../../vendor/dsh/packages/core/scope/lib/index.js';
 
@@ -473,11 +474,20 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
         }
       },
     }), 'quire-driver.quotaRoute()');
+    scope.effect(() => web.register({
+      kind: 'exact',
+      path: '/quire/quota-ui.js',
+      handler: async (_req: any, res: any) => {
+        res.setHeader('content-type', 'application/javascript; charset=utf-8');
+        res.setHeader('cache-control', 'no-store');
+        res.end(quotaUiScript);
+      },
+    }), 'quire-driver.quotaUiRoute()');
     scope.on('webserver/index-inject', (table: any[]) => {
       table.push({
         kind: 'html',
         placement: 'body',
-        html: `<script>(()=>{const id='quire-quota-badge';const render=(text)=>{let el=document.getElementById(id);if(!el){el=document.createElement('div');el.id=id;el.style.cssText='position:fixed;right:16px;bottom:92px;z-index:60;padding:4px 10px;border-radius:999px;background:rgba(20,20,24,.72);color:#cfd3da;font:12px/1.4 system-ui,sans-serif;pointer-events:none';document.body.appendChild(el);}el.textContent=text;};const update=async()=>{try{const r=await fetch('/quire/quota',{credentials:'same-origin'});if(!r.ok)return;const d=await r.json();const groups=d.rateLimitsByLimitId?Object.values(d.rateLimitsByLimitId):(d.rateLimits?[d.rateLimits]:[]);const g=groups[0];const p=g&&g.primary;if(typeof p?.usedPercent==='number'){render('Codex 额度 '+(100-p.usedPercent).toFixed(0)+'%');}}catch{}};update();setInterval(update,60000);})()</script>`,
+        html: '<script src="/quire/quota-ui.js"></script>',
       });
     });
   });
