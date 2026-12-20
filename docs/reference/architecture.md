@@ -24,7 +24,7 @@ LLM adapter 接收。驱动包内部分工如下：
 | `src/session.ts` | `CodexThread` 生命周期：`thread/start`、`thread/resume`、`turn/start`，聚合文本与 turn 结果 |
 | `src/thread-map.ts` | 把 DSH session id 持久化映射到 Codex thread id 与 cwd，使用原子写 |
 | `src/dsh-events.ts` | 把 Codex 通知投影为 DSH `turn/start`、`step/start`、`tool/call`、`tool/result`、`assistant/message`、`turn/end` 等事件 |
-| `src/runner.ts` | 串联 thread、turn、审批回调与中断 |
+| `src/runner.ts` | 串联 thread、turn、审批回调、权限切换与中断 |
 | `src/plugin.ts` | DSH 插件入口：AgentFactory、LLM adapter、额度路由与启动时入口隐藏 |
 | `src/quota-ui-script.ts` | 输入框底部额度行与设置页额度卡片：对接 `/quire/quota`，渲染 5 小时/本周窗口与刷新时间 tooltip |
 
@@ -38,7 +38,7 @@ LLM adapter 接收。驱动包内部分工如下：
 - assistant 文本在工具调用与 steer 边界切分为独立 assistant/message；每条消息独占一个 DSH step，上一 step 的工具全部结算后，下一段 assistant 内容触发 `step/end` 与 `step/start`；每次提交结束当前 stream attempt。
 - 支持取消时发送 `turn/interrupt`，运行中的追加可转发 `turn/steer`。
 - 从 sessionPersistence 恢复 DSH session，并按最后权限 preset 恢复 Codex thread。
-- 将 DSH 三档权限 preset 映射为 Codex `sandbox`/`approvalPolicy`，并强制 `approvalsReviewer=user`。
+- 将 DSH 三档权限 preset 映射为 Codex `sandbox`/`approvalPolicy`，并强制 `approvalsReviewer=user`；会话内切换通过 `thread/settings/update` 更新当前 thread，不再用 `thread/resume(excludeTurns)` 重建 thread。
 - 暴露 Codex 模型目录和推理等级；会话内切换模型/推理等级可传到 Codex。
 - 收到 `mcpServer/elicitation/request` 时明确返回 decline，避免会话挂起。
 - 提供 `account/rateLimits/read`、`/quire/quota`、输入框底部额度行与设置页额度卡片（5 小时/本周剩余、刷新时间、更新时间）；每轮 token 由 DSH 的 `deriveTurnTokenUsage` 从 assistant/message usage 派生。
@@ -56,6 +56,6 @@ LLM adapter 接收。驱动包内部分工如下：
 - DSH-only 的目标、子代理、工作流、定时、轨迹、交付物入口已隐藏并通过网页检查。
 - steer、重启恢复、真实 cancel（assistant `interrupted=true`、`turn/end` `error=interrupted`）和两会话并发已验证；queue 仅由 fake 覆盖且用户暂不需要 UI 验证。
 - token usage 映射已通过校验；输入框底部额度行、设置页额度卡片、每轮 token/breakdown 与 assistant source 模型归因均已真机验证，旧悬浮徽标已移除。
-- 工具卡 presenter 的事件、diff metadata 与 DSH session 格式已由 fake-smoke 校验，待真机确认命令终端卡、文件 diff 卡与 reasoning 块显示。
+- 工具卡 presenter 的事件、diff metadata 与 DSH session 格式已由 fake-smoke 校验；真机命令终端卡已通过；创建三行文件的 diff 卡显示 `+0 -0`，已加 fileChange 解析日志与诊断字段待定位；reasoning 块待确认。会话内权限切换改用 `thread/settings/update`（quire 16b9368），待真机验证。
 - 尚未固化部署入口；开发脚本包含主机特定路径与 Codex 二进制路径。
 - 前端仍由 vendor DSH 加启动 patch 交付，`packages/quire-web` 尚未建立。
