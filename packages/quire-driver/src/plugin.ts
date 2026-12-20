@@ -118,8 +118,9 @@ class CodexAgent {
       const text = this.messageText(message);
       void (async () => {
         try {
-          const flushed = this.runner.flushAssistantText?.(this.id);
-          if (flushed) this.handleTurnEvent(flushed);
+          for (const event of this.runner.flushAssistantText?.(this.id) ?? []) {
+            this.handleTurnEvent(event);
+          }
           const accepted = await this.runner.steer?.(this.id, text);
           if (accepted) {
             this.endStream();
@@ -239,6 +240,9 @@ class CodexAgent {
 
   private handleTurnEvent(event: { type: string; data: any }): void {
     const seq = this.appendEvent(event);
+    if (event.type === 'step/start' && typeof event.data?.step === 'number') {
+      this.currentStep = event.data.step;
+    }
     if (event.type === 'assistant/message') this.endStream(seq);
   }
 

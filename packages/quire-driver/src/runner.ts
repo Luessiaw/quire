@@ -69,8 +69,8 @@ export class CodexRunner {
     }
   }
 
-  flushAssistantText(sessionId: string): DshEvent | undefined {
-    return this.projectors.get(sessionId)?.flushText();
+  flushAssistantText(sessionId: string): DshEvent[] {
+    return this.projectors.get(sessionId)?.flushText() ?? [];
   }
 
   async steer(sessionId: string, text: string): Promise<boolean> {
@@ -191,8 +191,8 @@ export class CodexRunner {
     this.projectors.set(sessionId, projector);
     const unsubscribe = this.rpc.onNotification((message) => {
       const parsed = projector.ingest(message);
-      if (parsed.delta !== undefined) onDelta?.(parsed.delta, Date.now());
       for (const event of parsed.events) onEvent?.(event);
+      if (parsed.delta !== undefined) onDelta?.(parsed.delta, Date.now());
     });
     try {
       let result: any;

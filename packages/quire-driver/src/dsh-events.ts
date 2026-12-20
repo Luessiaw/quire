@@ -24,12 +24,13 @@ let nextMessage = 1;
 
 export class TurnProjector {
   private readonly turn: number;
-  private readonly step: number;
+  private step: number;
   private readonly deltas: string[] = [];
   private readonly tools = new Map<string, { command?: string; cwd?: string; output: string; started: boolean }>();
   private readonly usages = new Map<string, Record<string, number | undefined>>();
   private readonly times: number[] = [];
   private assistantMessages = 0;
+  private stepAssistantCount = 0;
 
   constructor(
     private readonly threadId: string,
@@ -38,6 +39,17 @@ export class TurnProjector {
   ) {
     this.turn = turn;
     this.step = options.step ?? 1;
+  }
+
+  private stepTransition(): DshEvent[] {
+    if (this.stepAssistantCount === 0 || this.tools.size > 0) return [];
+    const previous = this.step;
+    this.step += 1;
+    this.stepAssistantCount = 0;
+    return [
+      { type: 'step/end', data: { turn: this.turn, step: previous } },
+      { type: 'step/start', data: { turn: this.turn, step: this.step } },
+    ];
   }
 
   private streamFor(text: string): AssistantStreamRecord[] {
@@ -72,14 +84,17 @@ export class TurnProjector {
     };
   }
 
-  flushText(): DshEvent | undefined {
+  flushText(): DshEvent[] {
     const text = this.deltas.join('');
-    if (!text) return undefined;
+    if (!text) return [];
+    const events = this.stepTransition();
     const event = this.assistantEvent([{ type: 'text' as const, text }], this.streamFor(text));
     this.deltas.length = 0;
     this.times.length = 0;
     this.assistantMessages += 1;
-    return event;
+    this.stepAssistantCount += 1;
+    events.push(event);
+    return events;
   }
 
   start(): DshEvent[] {
@@ -94,9 +109,10 @@ export class TurnProjector {
     if (params?.threadId !== this.threadId) return { events: [] };
     if (notification.method === 'item/agentMessage/delta') {
       if (typeof params.delta !== 'string' || params.delta.length === 0) return { events: [] };
+      const events = this.stepTransition();
       this.deltas.push(params.delta);
       this.times.push(Date.now());
-      return { delta: params.delta, events: [] };
+      return { delta: params.delta, events };
     }
     if (notification.method === 'item/started' && params.item?.type === 'commandExecution') {
       const item = params.item;
@@ -105,23 +121,22 @@ export class TurnProjector {
       const content: any[] = [];
       if (text) content.push({ type: 'text' as const, text });
       content.push({ type: 'tool-call' as const, id: item.id, name: 'codex.command', arguments: args });
+      const events = this.stepTransition();
       const assistant = this.assistantEvent(content, this.streamFor(text), `msg_codex_call_${item.id}`);
       this.tools.set(item.id, { command: item.command, cwd: item.cwd, output: '', started: true });
       this.deltas.length = 0;
       this.times.length = 0;
       this.assistantMessages += 1;
-      return {
-        events: [
-          assistant,
-          {
-            type: 'tool/call',
-            data: {
-              turn: this.turn, step: this.step, callId: item.id, name: 'codex.command',
-              arguments: args,
-            },
-          },
-        ],
-      };
+      this.stepAssistantCount += 1;
+      events.push(assistant);
+      events.push({
+        type: 'tool/call',
+        data: {
+          turn: this.turn, step: this.step, callId: item.id, name: 'codex.command',
+          arguments: args,
+        },
+      });
+      return { events };
     }
     if (notification.method === 'thread/tokenUsage/updated') {
       const usage = params.tokenUsage?.last ?? params.tokenUsage?.total;
@@ -220,7 +235,9 @@ export class TurnProjector {
       },
     }));
     const events: DshEvent[] = [...pendingResults];
+    this.tools.clear();
     if (emitFinal) {
+      events.push(...this.stepTransition());
       events.push({
         type: 'assistant/message',
         data: {
@@ -232,6 +249,7 @@ export class TurnProjector {
           ...(result.status === 'completed' ? {} : { interrupted: true as const }),
         },
       });
+      this.stepAssistantCount += 1;
     }
     events.push({ type: 'step/end', data: { turn: this.turn, step: this.step } });
     if (result.status === 'completed') {

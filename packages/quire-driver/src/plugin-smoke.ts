@@ -27,7 +27,7 @@ const fakeRunner = {
   async resume() { return { threadId: 'thread-1', cwd: '/work' }; },
   async interrupt() {},
   flushAssistantText() {
-    return {
+    return [{
       type: 'assistant/message',
       data: {
         turn: longTurnNumber, step: 1,
@@ -38,7 +38,7 @@ const fakeRunner = {
           source: { kind: 'model', provider: 'codex', model: 'm' },
         },
       },
-    };
+    }];
   },
   async steer() {
     setTimeout(() => {
