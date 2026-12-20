@@ -66,16 +66,17 @@ export const quotaUiScript = String.raw`
     return view.label + ' ' + (view.exhausted ? '已耗尽' : view.remaining + '%');
   }
 
+  function resetText(view) {
+    if (!view.resetsAt) return '刷新时间未知';
+    return view.resetsAt.getTime() <= Date.now()
+      ? '即将刷新'
+      : '刷新时间 ' + formatClock(view.resetsAt.getTime());
+  }
+
   function tooltipText(views) {
     const lines = views.map((view) => {
       const state = view.exhausted ? '已耗尽' : '剩余 ' + view.remaining + '%';
-      let reset = '刷新时间未知';
-      if (view.resetsAt) {
-        reset = view.resetsAt.getTime() <= Date.now()
-          ? '即将刷新'
-          : '刷新时间 ' + formatClock(view.resetsAt.getTime());
-      }
-      return view.label + '额度：' + state + '，' + reset;
+      return view.label + '额度：' + state + '，' + resetText(view);
     });
     if (fetchedAt) lines.push('更新于 ' + formatClock(fetchedAt));
     return lines.join('\n');
@@ -93,6 +94,17 @@ export const quotaUiScript = String.raw`
       '.quire-quota-separator{color:var(--dsw-alias-separator-primary);margin:0 6px}',
       '.quire-quota-window.exhausted{color:var(--dsw-alias-state-error-primary)}',
       '.quire-quota-tooltip{position:fixed;z-index:1100;display:none;max-width:min(50vw,320px);padding:8px 10px;border:0.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-tooltip-bg);color:var(--dsw-static-neutral-bluish-00);font-size:12px;line-height:1.55;white-space:pre-line;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none}',
+      '.quire-quota-settings{display:flex;flex-direction:column;gap:12px;padding:16px 0;border-top:0.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary)}',
+      '.quire-quota-settings-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}',
+      '.quire-quota-settings-title{font-size:14px;line-height:22px;font-weight:400}',
+      '.quire-quota-settings-desc{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);margin-top:4px}',
+      '.quire-quota-settings-updated{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);white-space:nowrap}',
+      '.quire-quota-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}',
+      '.quire-quota-settings-window{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform)}',
+      '.quire-quota-settings-window-label{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
+      '.quire-quota-settings-window-value{font-size:18px;line-height:24px;font-weight:500}',
+      '.quire-quota-settings-window-value.exhausted{color:var(--dsw-alias-state-error-primary)}',
+      '.quire-quota-settings-window-reset{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}',
     ].join('\n');
     document.head.appendChild(style);
   }
@@ -200,7 +212,7 @@ export const quotaUiScript = String.raw`
     }
   }
 
-  function mount() {
+  function mountDock() {
     const oldBadge = document.getElementById('quire-quota-badge');
     if (oldBadge) oldBadge.remove();
     const visible = Array.from(document.querySelectorAll('[data-composer-dock]'))
@@ -224,6 +236,80 @@ export const quotaUiScript = String.raw`
     render();
   }
 
+  function createSettingsCard() {
+    const card = document.createElement('div');
+    card.id = 'quire-quota-settings';
+    card.className = 'quire-quota-settings';
+    return card;
+  }
+
+  function renderSettingsCard() {
+    const card = document.getElementById('quire-quota-settings');
+    if (!card) return;
+    card.textContent = '';
+    const head = document.createElement('div');
+    head.className = 'quire-quota-settings-head';
+    const text = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'quire-quota-settings-title';
+    title.textContent = 'Codex 额度';
+    const desc = document.createElement('div');
+    desc.className = 'quire-quota-settings-desc';
+    desc.textContent = '5 小时窗口与本周窗口的剩余额度和刷新时间';
+    text.append(title, desc);
+    head.appendChild(text);
+    if (fetchedAt) {
+      const updated = document.createElement('div');
+      updated.className = 'quire-quota-settings-updated';
+      updated.textContent = '更新于 ' + formatClock(fetchedAt);
+      head.appendChild(updated);
+    }
+    card.appendChild(head);
+    const grid = document.createElement('div');
+    grid.className = 'quire-quota-settings-grid';
+    latestViews.forEach((view) => {
+      const box = document.createElement('div');
+      box.className = 'quire-quota-settings-window';
+      const label = document.createElement('div');
+      label.className = 'quire-quota-settings-window-label';
+      label.textContent = view.label + '额度';
+      const value = document.createElement('div');
+      value.className = 'quire-quota-settings-window-value' + (view.exhausted ? ' exhausted' : '');
+      value.textContent = view.exhausted ? '已耗尽' : '剩余 ' + view.remaining + '%';
+      const reset = document.createElement('div');
+      reset.className = 'quire-quota-settings-window-reset';
+      reset.textContent = resetText(view);
+      box.append(label, value, reset);
+      grid.appendChild(box);
+    });
+    card.appendChild(grid);
+  }
+
+  function mountSettings() {
+    const existing = document.getElementById('quire-quota-settings');
+    const dialog = document.querySelector('[data-shortcut-modal="settings"]');
+    const slot = dialog ? dialog.querySelector('[data-slot="settings.general.item"]') : null;
+    const section = slot ? slot.parentElement : null;
+    if (!section || !latestViews.length) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing && existing.parentElement === section) {
+      renderSettingsCard();
+      return;
+    }
+    if (existing) existing.remove();
+    ensureStyle();
+    const card = createSettingsCard();
+    section.appendChild(card);
+    renderSettingsCard();
+  }
+
+  function mount() {
+    mountDock();
+    mountSettings();
+  }
+
   function scheduleMount() {
     if (scheduled) return;
     scheduled = true;
@@ -241,6 +327,7 @@ export const quotaUiScript = String.raw`
       latestViews = quotaViews(data);
       fetchedAt = Date.now();
       render();
+      renderSettingsCard();
       scheduleMount();
     } catch {}
   }
