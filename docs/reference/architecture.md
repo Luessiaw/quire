@@ -33,13 +33,14 @@ LLM adapter 接收。驱动包内部分工如下：
 - 为每个 CodexAgent 建立独立 DSH scope，通过 sessionPersistence 写入 DSH session 与事件。
 - 发送 turn，实时转发 assistant 文本增量，聚合 assistant message 与 token usage。
 - 把命令执行映射为 DSH `tool/call` 与 `tool/result`；处理命令、文件变更与权限审批请求。
+- `tool/call` 前先写入 assistant/message 的 tool-call block；turn 结束前未结算的工具补合成 error tool/result，保证 DSH session v4 可重放。
 - 支持取消时发送 `turn/interrupt`，运行中的追加可转发 `turn/steer`。
 - 从 sessionPersistence 恢复 DSH session，并按最后权限 preset 恢复 Codex thread。
 - 将 DSH 三档权限 preset 映射为 Codex `sandbox`/`approvalPolicy`，并强制 `approvalsReviewer=user`。
 - 暴露 Codex 模型目录和推理等级；会话内切换模型/推理等级可传到 Codex。
 - 收到 `mcpServer/elicitation/request` 时明确返回 decline，避免会话挂起。
 - 提供 `account/rateLimits/read`、`/quire/quota` 路由与输入区额度徽标。
-- 提供 fake Codex 集成测试，覆盖模型目录、额度、turn、工具链、审批与 thread resume。
+- 提供 fake Codex 集成测试，覆盖模型目录、额度、turn、工具链、审批与 thread resume；工具轮次另用 DSH `session-format-catalog` 严格校验。
 
 ## 验证状态
 
