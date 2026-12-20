@@ -6,6 +6,8 @@ import { JsonRpcClient } from './rpc.ts';
 import { CodexRunner } from './runner.ts';
 import { ThreadMap } from './thread-map.ts';
 
+const catalogUrl = new URL('../../../vendor/dsh/packages/session/session-format-catalog/lib/index.js', import.meta.url).href;
+const { sessionFormatCatalog } = await import(catalogUrl) as any;
 const script = new URL('../test/fake-codex.mjs', import.meta.url).pathname;
 const child = spawn(process.execPath, [script, 'app-server', '--listen', 'stdio://'], { stdio: ['pipe', 'pipe', 'inherit'] });
 const rpc = new JsonRpcClient(child as any, 30_000);
@@ -24,6 +26,27 @@ const outcome = await runner.turn('session-1', 'run pwd', 1, undefined, (event) 
 console.log('turn:', outcome.status, JSON.stringify(outcome.text));
 console.log('live:', live.map((event) => event.type).join(', '));
 console.log('events:', outcome.events.map((event) => event.type).join(', '));
+
+const finishAt = outcome.events.findIndex((event) => event.type === 'assistant/message');
+const formatRows = [
+  ...outcome.events.slice(0, finishAt),
+  { type: 'user/message', data: { id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'run pwd' }] } },
+  ...live,
+  ...outcome.events.slice(finishAt),
+].map((event: any) => ({
+  type: event.type,
+  data: event.data,
+  ...(event.type === 'user/message' || event.type === 'assistant/message' || event.type === 'tool/result'
+    ? { surfaceOp: 'append' }
+    : {}),
+}));
+const restore = sessionFormatCatalog.createRestore({
+  type: 'session', version: 4, id: 'fake-format', createdAt: 1, delegationDepth: 0, isSeeded: false,
+}, { recovery: 'strict', validation: 'current' });
+for (const [seq, row] of formatRows.entries()) {
+  restore.decodeRow(JSON.parse(JSON.stringify(sessionFormatCatalog.encodeCurrentEvent({ ...row, seq, time: seq + 1 }))));
+}
+console.log('format: valid events=', restore.finish().events.length);
 const beforeSecond = live.length;
 const second = await runner.turn('session-1', 'run pwd again', 2, undefined, () => {});
 console.log('turn2:', second.status, JSON.stringify(second.text));
