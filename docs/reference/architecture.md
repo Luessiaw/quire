@@ -52,7 +52,7 @@ LLM adapter 接收。驱动包内部分工如下：
   必须显式设置 `approvalsReviewer=user`（见 `docs/decisions/0002-codex-approval-reviewer.md`）。
 - 模型与推理等级已接通；工具卡 presenter 与旧会话读取尚未完成；MCP elicitation
   已实现明确拒绝并通过 fake server 模拟。
-- cancel 与 steer 已由 fake server 覆盖；queue 与真实取消/追加/并发/重启恢复尚未验证。
+- steer 已在真机 A/B 场景验证：steer 前文本保留，assistant 消息按 step 分组；新建会话重启恢复也已验证。cancel/queue 仍仅有 fake 覆盖，并发与真实取消尚未验证。
 - token usage 映射已通过校验；`/quire/quota` 与输入区额度徽标已接，设置页与每条回答后
   的展示尚未完成。
 - 尚未固化部署入口；开发脚本包含主机特定路径与 Codex 二进制路径。
