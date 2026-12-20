@@ -20,8 +20,8 @@ const sessions = {
 const ownerCtx = { sessions };
 let longTurnNumber = 0;
 let resolveLongTurn: (() => void) | undefined;
-let markLongEntered: (() => void) | undefined;
-const longEntered = new Promise<void>((resolve) => { markLongEntered = resolve; });
+const longEnteredWaiters: Array<() => void> = [];
+function waitForLongEntered(): Promise<void> { return new Promise((resolve) => longEnteredWaiters.push(resolve)); }
 const fakeRunner = {
   async create() { return { threadId: 'thread-1' }; },
   async resume() { return { threadId: 'thread-1', cwd: '/work' }; },
@@ -55,11 +55,25 @@ const fakeRunner = {
     onDelta?: (delta: string, time: number) => void,
     onEvent?: (event: any) => void,
   ) {
+    if (text === 'queued') {
+      onDelta?.('queued ', 1);
+      onDelta?.('done', 2);
+      return {
+        threadId: 'thread-1', turnId: `turn-${turn}`, status: 'completed', text: 'queued done',
+        events: [
+          { type: 'turn/start', data: { turn } },
+          { type: 'step/start', data: { turn, step: 1 } },
+          { type: 'assistant/message', data: { turn, step: 1, message: { id: 'queued', role: 'assistant', content: [{ type: 'text', text: 'queued done' }], source: { kind: 'model', provider: 'codex', model: 'm' } }, stream: [{ type: 'text-chunks', time0: 1, index: 0, dt: [], texts: ['queued ', 'done'] }] } },
+          { type: 'step/end', data: { turn, step: 1 } },
+          { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } },
+        ],
+      };
+    }
     if (text === 'long') {
       longTurnNumber = turn;
       onDelta?.('before ', 1);
       const done = new Promise<void>((resolve) => { resolveLongTurn = resolve; });
-      markLongEntered?.();
+      for (const resolve of longEnteredWaiters.splice(0)) resolve();
       await done;
       onDelta?.('after ', 2);
       return {
@@ -181,8 +195,9 @@ if (JSON.stringify(secondEventTypes) !== JSON.stringify([
 
 const beforeLongFrames = frames.length;
 const beforeLongEvents = appended.length;
+const steerEntered = waitForLongEntered();
 agent.followup({ content: [{ type: 'text', text: 'long' }] });
-await longEntered;
+await steerEntered;
 agent.steer({ content: [{ type: 'text', text: 'steer' }] });
 await agent.whenIdle();
 const longFrames = frames.slice(beforeLongFrames).map((frame) => `${frame.type}@${frame.revision}`);
@@ -196,6 +211,31 @@ if (JSON.stringify(longEventTypes) !== JSON.stringify([
   'user/message', 'turn/start', 'step/start', 'assistant/message', 'user/message',
   'assistant/message', 'step/end', 'turn/end',
 ])) throw new Error('steer must commit pre-steer assistant text before the user message');
+
+const beforeQueueFrames = frames.length;
+const beforeQueueEvents = appended.length;
+const queueEntered = waitForLongEntered();
+agent.followup({ content: [{ type: 'text', text: 'long' }] });
+await queueEntered;
+agent.followup({ content: [{ type: 'text', text: 'queued' }] });
+const earlyQueued = appended.slice(beforeQueueEvents).some((event) => event.type === 'user/message'
+  && event.data?.content?.[0]?.text === 'queued');
+if (earlyQueued) throw new Error('a queued followup must wait for the active turn');
+const release = resolveLongTurn;
+resolveLongTurn = undefined;
+release?.();
+await agent.whenIdle();
+const queueFrames = frames.slice(beforeQueueFrames).map((frame) => `${frame.type}@${frame.revision}`);
+console.log('queue frames:', queueFrames.join(', '));
+if (JSON.stringify(queueFrames) !== JSON.stringify([
+  'start@19', 'chunk@20', 'chunk@21', 'end@22', 'start@23', 'chunk@24', 'chunk@25', 'end@26',
+])) throw new Error('queued followup must start only after the active turn closes');
+const queueEventTypes = appended.slice(beforeQueueEvents).map((event) => event.type);
+console.log('queue events:', queueEventTypes.join(', '));
+if (JSON.stringify(queueEventTypes) !== JSON.stringify([
+  'user/message', 'turn/start', 'step/start', 'assistant/message', 'step/end', 'turn/end',
+  'user/message', 'turn/start', 'step/start', 'assistant/message', 'step/end', 'turn/end',
+])) throw new Error('queued followup event order is wrong');
 await dispose();
 if (!handleClosed) throw new Error('dispose must close the persistence handle');
 

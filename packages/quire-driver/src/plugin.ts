@@ -152,12 +152,16 @@ class CodexAgent {
       this.inbox.nextStep.push(message);
       return;
     }
+    if (this.status === 'running' && target === 'next-turn') {
+      console.error(`[quire] queued followup for ${this.id}`);
+    }
     this.inbox.nextTurn.push(message);
     this.queue.push(message);
     if (wakeup) void this.run();
   }
 
   cancel(): void {
+    if (this.status === 'running') console.error(`[quire] cancel requested for ${this.id}`);
     void this.runner.interrupt(this.id);
     this.queue.length = 0;
     this.inbox.nextTurn.length = 0;
