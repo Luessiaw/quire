@@ -8,6 +8,8 @@ import { ThreadMap } from './thread-map.ts';
 
 const catalogUrl = new URL('../../../vendor/dsh/packages/session/session-format-catalog/lib/index.js', import.meta.url).href;
 const { sessionFormatCatalog } = await import(catalogUrl) as any;
+const tokenMeterUrl = new URL('../../../vendor/dsh/packages/llm/token-meter/lib/types/client.js', import.meta.url).href;
+const { deriveTurnTokenUsage } = await import(tokenMeterUrl) as any;
 const script = new URL('../test/fake-codex.mjs', import.meta.url).pathname;
 const child = spawn(process.execPath, [script, 'app-server', '--listen', 'stdio://'], { stdio: ['pipe', 'pipe', 'inherit'] });
 const rpc = new JsonRpcClient(child as any, 30_000);
@@ -49,6 +51,11 @@ const assistantRows = formatRows.filter((row: any) => row.type === 'assistant/me
 if (assistantRows.length < 2 || assistantRows[0].data.step === assistantRows[1].data.step) {
   throw new Error('each assistant message must occupy its own step');
 }
+const turnUsage = deriveTurnTokenUsage(formatRows as any);
+if (turnUsage?.totalTokens !== 102 || turnUsage?.uncachedInputTokens !== 20) {
+  throw new Error(`per-turn usage mismatch: ${JSON.stringify(turnUsage)}`);
+}
+console.log('turn usage:', JSON.stringify(turnUsage));
 const restore = sessionFormatCatalog.createRestore({
   type: 'session', version: 4, id: 'fake-format', createdAt: 1, delegationDepth: 0, isSeeded: false,
 }, { recovery: 'strict', validation: 'current' });

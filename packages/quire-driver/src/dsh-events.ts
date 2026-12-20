@@ -70,6 +70,12 @@ export class TurnProjector {
         turn: this.turn,
         step: this.step,
         stream,
+        usage: {
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+        },
         message: {
           id: id ?? `msg_codex_${Date.now()}_${nextMessage++}`,
           role: 'assistant' as const,
@@ -193,7 +199,6 @@ export class TurnProjector {
       ? this.deltas.join('')
       : (this.deltas.join('') || result.text);
     const stream = this.streamFor(text);
-    const emitFinal = text.length > 0 || this.assistantMessages === 0 || result.status !== 'completed';
     const message = {
       id: `msg_codex_${Date.now()}_${nextMessage++}`,
       role: 'assistant' as const,
@@ -204,16 +209,19 @@ export class TurnProjector {
     const cached = raw?.cachedInputTokens ?? 0;
     const cacheWrite = raw?.cacheWriteInputTokens ?? 0;
     const input = Math.max(0, (raw?.inputTokens ?? 0) - cached - cacheWrite);
+    const output = raw?.outputTokens ?? 0;
+    const breakdownTotal = input + cached + cacheWrite + output;
     const usage = raw
       ? {
         inputTokens: input,
-        outputTokens: raw.outputTokens ?? 0,
-        ...(cached > 0 ? { cacheReadTokens: cached } : {}),
-        ...(cacheWrite > 0 ? { cacheWriteTokens: cacheWrite } : {}),
+        outputTokens: output,
+        cacheReadTokens: cached,
+        cacheWriteTokens: cacheWrite,
         ...(raw.reasoningOutputTokens ? { reasoningTokens: raw.reasoningOutputTokens } : {}),
-        ...(raw.totalTokens !== undefined ? { totalTokens: raw.totalTokens } : {}),
+        ...(raw.totalTokens !== undefined && raw.totalTokens === breakdownTotal ? { totalTokens: raw.totalTokens } : {}),
       }
       : undefined;
+    const emitFinal = text.length > 0 || this.assistantMessages === 0 || result.status !== 'completed' || usage !== undefined;
     const pendingResults: DshEvent[] = [...this.tools.keys()].map((id) => ({
       type: 'tool/result',
       data: {

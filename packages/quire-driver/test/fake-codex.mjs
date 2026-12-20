@@ -91,7 +91,7 @@ async function runTurn() {
   notify('item/agentMessage/delta', { threadId: 'thread-1', turnId: 'turn-1', itemId: 'msg-1', delta: allowed ? 'pong' : 'declined' });
   notify('thread/tokenUsage/updated', {
     threadId: 'thread-1', turnId: 'turn-1',
-    tokenUsage: { last: { inputTokens: 100, cachedInputTokens: 80, cacheWriteInputTokens: 0, outputTokens: 2, reasoningOutputTokens: 0, totalTokens: 22 } },
+    tokenUsage: { last: { inputTokens: 100, cachedInputTokens: 80, cacheWriteInputTokens: 0, outputTokens: 2, reasoningOutputTokens: 0, totalTokens: 102 } },
   });
   notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } });
 }
