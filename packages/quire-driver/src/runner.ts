@@ -16,6 +16,7 @@ export class CodexRunner {
   private readonly live = new Map<string, CodexThread>();
   private readonly currentTurns = new Map<string, { threadId: string; turnId: string }>();
   private readonly projectors = new Map<string, TurnProjector>();
+  private readonly sessionModels = new Map<string, string>();
   private approvalHandler:
     | ((request: { method: string; params: any }) => Promise<'accept' | 'acceptForSession' | 'decline' | 'cancel'>)
     | undefined;
@@ -155,6 +156,7 @@ export class CodexRunner {
   async create(sessionId: string, cwd: string, settings: { model?: string; reasoningEffort?: string } = {}): Promise<{ threadId: string }> {
     const thread = await CodexThread.start(this.rpc, cwd, settings);
     this.live.set(sessionId, thread);
+    this.sessionModels.set(sessionId, thread.model ?? settings.model ?? this.options.model ?? 'codex');
     this.map.set(sessionId, { threadId: thread.id, cwd });
     return { threadId: thread.id };
   }
@@ -177,16 +179,26 @@ export class CodexRunner {
       this.map.set(sessionId, { threadId: thread.id, cwd: useCwd });
     }
     this.live.set(sessionId, thread);
+    this.sessionModels.set(sessionId, thread.model ?? this.sessionModels.get(sessionId) ?? this.options.model ?? 'codex');
     return { threadId: thread.id, cwd: useCwd };
   }
 
   async turn(sessionId: string, text: string, turnNumber = 1, onDelta?: (delta: string, time: number) => void, onEvent?: (event: DshEvent) => void, settings: { model?: string; reasoningEffort?: string } = {}): Promise<TurnOutcome> {
     const binding = this.map.get(sessionId);
     if (!binding) throw new Error(`no thread for session ${sessionId}`);
-    const thread = this.live.get(sessionId)
-      ?? await CodexThread.resume(this.rpc, binding.threadId, binding.cwd);
+    let thread = this.live.get(sessionId);
+    if (!thread) {
+      thread = await CodexThread.resume(this.rpc, binding.threadId, binding.cwd);
+      if (thread.model) this.sessionModels.set(sessionId, thread.model);
+    }
     this.live.set(sessionId, thread);
-    const projector = new TurnProjector(thread.id, turnNumber, this.options);
+    if (settings.model) this.sessionModels.set(sessionId, settings.model);
+    const source = {
+      provider: this.options.provider ?? 'codex',
+      model: this.sessionModels.get(sessionId) ?? thread.model ?? this.options.model ?? 'codex',
+    };
+    console.error(`[quire] turn model=${source.model}`);
+    const projector = new TurnProjector(thread.id, turnNumber, source);
     const events = [...projector.start()];
     this.projectors.set(sessionId, projector);
     const unsubscribe = this.rpc.onNotification((message) => {
@@ -206,7 +218,7 @@ export class CodexRunner {
         this.currentTurns.delete(sessionId);
         unsubscribe();
       }
-      events.push(...projector.finish(result, this.options));
+      events.push(...projector.finish(result, source));
       return { threadId: thread.id, turnId: result.turnId, status: result.status, text: result.text, events };
     } finally {
       this.projectors.delete(sessionId);

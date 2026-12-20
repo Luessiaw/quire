@@ -18,7 +18,7 @@ console.log('initialize:', (init as any).userAgent);
 rpc.notify('initialized');
 
 const map = new ThreadMap(join(mkdtempSync(join(tmpdir(), 'quire-fake-')), 'threads.json'));
-const runner = new CodexRunner(rpc, map, { provider: 'codex', model: 'fake-model' });
+const runner = new CodexRunner(rpc, map, { provider: 'codex', model: 'default-model' });
 runner.onApproval(async () => 'accept');
 console.log('models:', JSON.stringify(await runner.models()));
 console.log('limits:', JSON.stringify(await runner.rateLimits()));
@@ -52,7 +52,7 @@ if (assistantRows.length < 2 || assistantRows[0].data.step === assistantRows[1].
   throw new Error('each assistant message must occupy its own step');
 }
 const turnUsage = deriveTurnTokenUsage(formatRows as any);
-if (turnUsage?.totalTokens !== 102 || turnUsage?.uncachedInputTokens !== 20) {
+if (turnUsage?.totalTokens !== 102 || turnUsage?.uncachedInputTokens !== 20 || turnUsage?.routes?.[0]?.model !== 'fake-model') {
   throw new Error(`per-turn usage mismatch: ${JSON.stringify(turnUsage)}`);
 }
 console.log('turn usage:', JSON.stringify(turnUsage));
@@ -99,9 +99,15 @@ const interrupted = await longInterrupt;
 console.log('turn5:', interrupted.status, JSON.stringify(interrupted.text));
 if (interrupted.status !== 'interrupted') throw new Error('interrupt did not stop the turn');
 
-const resumed = await new CodexRunner(rpc, map, {}).resume('session-1');
+const resumedRunner = new CodexRunner(rpc, map, { provider: 'codex', model: 'default-model' });
+const resumed = await resumedRunner.resume('session-1');
 console.log('resumed:', resumed.threadId);
 if (resumed.threadId !== 'thread-1') throw new Error('resume mismatch');
+const resumedTurn = await resumedRunner.turn('session-1', 'run pwd again', 6, undefined, () => {});
+const resumedAssistant = [...resumedTurn.events].reverse().find((event) => event.type === 'assistant/message');
+if ((resumedAssistant?.data.message as any)?.source?.model !== 'fake-model') {
+  throw new Error('resumed turn must attribute usage to the thread model');
+}
 if (!live.some((event) => event.type === 'tool/call')) throw new Error('missing tool/call');
 if (!live.some((event) => event.type === 'tool/result')) throw new Error('missing tool/result');
 rpc.close();

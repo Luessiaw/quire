@@ -130,10 +130,10 @@ rl.on('line', (line) => {
       }] });
       break;
     case 'thread/start':
-      respond(message.id, { thread: { id: 'thread-1' } });
+      respond(message.id, { thread: { id: 'thread-1' }, model: message.params?.model ?? 'fake-model' });
       break;
     case 'thread/resume':
-      respond(message.id, { thread: { id: message.params?.threadId ?? 'thread-1' } });
+      respond(message.id, { thread: { id: message.params?.threadId ?? 'thread-1' }, model: 'fake-model' });
       break;
     case 'turn/start': {
       const text = Array.isArray(message.params?.input)

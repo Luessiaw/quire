@@ -15,6 +15,7 @@ export class CodexThread {
     private readonly rpc: JsonRpcClient,
     readonly id: string,
     readonly cwd: string,
+    readonly model?: string,
   ) {
     rpc.onNotification((message) => this.consume(message));
   }
@@ -31,8 +32,8 @@ export class CodexThread {
       approvalsReviewer: 'user',
       ...(settings.model ? { model: settings.model } : {}),
       ...(settings.reasoningEffort ? { config: { model_reasoning_effort: settings.reasoningEffort } } : {}),
-    })) as { thread: { id: string } };
-    return new CodexThread(rpc, started.thread.id, cwd);
+    })) as { thread: { id: string }; model?: string };
+    return new CodexThread(rpc, started.thread.id, cwd, started.model);
   }
 
   static async resume(
@@ -41,13 +42,13 @@ export class CodexThread {
     cwd: string,
     settings: { sandbox?: string; approvalPolicy?: string } = {},
   ): Promise<CodexThread> {
-    await rpc.request('thread/resume', {
+    const resumed = await rpc.request('thread/resume', {
       threadId,
       approvalsReviewer: 'user',
       ...(settings.sandbox === undefined ? {} : { sandbox: settings.sandbox }),
       ...(settings.approvalPolicy === undefined ? {} : { approvalPolicy: settings.approvalPolicy }),
-    });
-    return new CodexThread(rpc, threadId, cwd);
+    }) as { thread?: { id: string }; model?: string };
+    return new CodexThread(rpc, threadId, cwd, resumed.model);
   }
 
   async prompt(
