@@ -492,7 +492,7 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
     });
   });
 
-  ctx.inject?.(['sessionController', 'workspaceRegistry'], (scope: any) => {
+  ctx.inject?.(['sessionController', 'workspaceRegistry', 'sessionQuery', 'sessionProjectionCache'], (scope: any) => {
     const controller = new AbortController();
     scope.effect(() => () => controller.abort());
     void (async () => {
@@ -501,13 +501,15 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
         const blanks = before.items.filter((item: any) => item.blank);
         for (const item of blanks) {
           try {
-            await scope.sessionController.projections({ sessionId: item.sessionId }, controller.signal);
+            const loaded = await scope.sessionQuery.readSession(item.sessionId);
+            scope.sessionProjectionCache.coldSnapshot(loaded.session, loaded.inheritedEventCount, loaded.events);
           } catch (error) {
-            console.error(`[quire] warm blank session failed ${item.sessionId}: ${String(error)}`);
+            console.error(`[quire] recompute blank session failed ${item.sessionId}: ${String(error)}`);
           }
         }
         if (blanks.length > 0) {
-          console.error(`[quire] warmed blank sessions count=${blanks.length} ids=${blanks.map((item: any) => item.sessionId).join(',')}`);
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          console.error(`[quire] recomputed blank sessions count=${blanks.length} ids=${blanks.map((item: any) => item.sessionId).join(',')}`);
         }
         const listed = await scope.sessionController.list({}, controller.signal);
         const sessions = listed.items.slice(0, 20).map((item: any) => `${item.sessionId}:blank=${item.blank}:format=${item.formatStatus ?? '-'}:running=${item.running}:cwd=${item.cwd ?? '-'}`);
