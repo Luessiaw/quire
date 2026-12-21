@@ -497,12 +497,25 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
     scope.effect(() => () => controller.abort());
     void (async () => {
       try {
+        if (process.env.QUIRE_UNARCHIVE_ALL === '1') {
+          const archived = [...scope.workspaceRegistry.archivedSessionIds];
+          for (const sessionId of archived) {
+            await scope.workspaceRegistry.unarchiveSession(sessionId);
+          }
+          console.error(`[quire] unarchived sessions count=${archived.length} ids=${archived.join(',')}`);
+        }
         const before = await scope.sessionController.list({}, controller.signal);
         const blanks = before.items.filter((item: any) => item.blank);
         for (const item of blanks) {
           try {
             const loaded = await scope.sessionQuery.readSession(item.sessionId);
-            if (loaded.events.some((event: any) => event.type === 'turn/start')) {
+            const counts: Record<string, number> = {};
+            for (const event of loaded.events) {
+              counts[event.type] = (counts[event.type] ?? 0) + 1;
+            }
+            console.error(`[quire] blank session ${item.sessionId} events=${loaded.events.length} types=${JSON.stringify(counts)}`);
+            if (loaded.events.some((event: any) => event.type === 'turn/start'
+              || event.type === 'user/message' || event.type === 'assistant/message')) {
               const table = (scope.sessionProjectionCache as any).table;
               if (table === undefined) throw new Error('projection cache table unavailable');
               await table.delete(item.sessionId);
