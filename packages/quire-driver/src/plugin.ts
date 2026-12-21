@@ -483,25 +483,6 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
         res.end(quotaUiScript);
       },
     }), 'quire-driver.quotaUiRoute()');
-    ctx.inject?.(['webServer', 'sessionController'], (healthScope: any) => {
-      healthScope.effect(() => healthScope.webServer.register({
-        kind: 'exact',
-        path: '/healthz',
-        handler: async (_req: any, res: any) => {
-          try {
-            const listed = await healthScope.sessionController.list({});
-            const running = listed.items.filter((item: any) => item.running).length;
-            res.setHeader('content-type', 'application/json; charset=utf-8');
-            res.setHeader('cache-control', 'no-store');
-            res.end(JSON.stringify({ ok: true, service: 'quire', active: running > 0, running, queued: 0 }));
-          } catch (error) {
-            res.statusCode = 503;
-            res.setHeader('content-type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ ok: false, service: 'quire', error: String(error) }));
-          }
-        },
-      }), 'quire-driver.healthRoute()');
-    });
     scope.on('webserver/index-inject', (table: any[]) => {
       table.push({
         kind: 'html',
@@ -509,6 +490,26 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
         html: '<script src="/quire/quota-ui.js"></script>',
       });
     });
+  });
+
+  ctx.inject?.(['webServer', 'sessionController'], (healthScope: any) => {
+    healthScope.effect(() => healthScope.webServer.register({
+      kind: 'exact',
+      path: '/healthz',
+      handler: async (_req: any, res: any) => {
+        try {
+          const listed = await healthScope.sessionController.list({});
+          const running = listed.items.filter((item: any) => item.running).length;
+          res.setHeader('content-type', 'application/json; charset=utf-8');
+          res.setHeader('cache-control', 'no-store');
+          res.end(JSON.stringify({ ok: true, service: 'quire', active: running > 0, running, queued: 0 }));
+        } catch (error) {
+          res.statusCode = 503;
+          res.setHeader('content-type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, service: 'quire', error: String(error) }));
+        }
+      },
+    }), 'quire-driver.healthRoute()');
   });
 
   ctx.inject?.(['sessionController', 'workspaceRegistry', 'sessionQuery', 'sessionProjectionCache'], (scope: any) => {
