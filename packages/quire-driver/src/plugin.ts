@@ -502,6 +502,12 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
         for (const item of blanks) {
           try {
             const loaded = await scope.sessionQuery.readSession(item.sessionId);
+            if (loaded.events.some((event: any) => event.type === 'turn/start')) {
+              const table = (scope.sessionProjectionCache as any).table;
+              if (table === undefined) throw new Error('projection cache table unavailable');
+              await table.delete(item.sessionId);
+              console.error(`[quire] cleared stale blank projection cache ${item.sessionId}`);
+            }
             scope.sessionProjectionCache.coldSnapshot(loaded.session, loaded.inheritedEventCount, loaded.events);
           } catch (error) {
             console.error(`[quire] recompute blank session failed ${item.sessionId}: ${String(error)}`);
@@ -516,6 +522,10 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
         console.error(`[quire] host session list count=${listed.items.length} ${sessions.join(' | ')}`);
         const workspaces = scope.workspaceRegistry.list();
         console.error(`[quire] host workspaces count=${workspaces.length} ${workspaces.map((ws: any) => `${ws.title}@${ws.path}=[${ws.sessionIds.join(',')}]`).join(' | ')}`);
+        const archived = scope.workspaceRegistry.archivedSessionIds ?? [];
+        const pinned = scope.workspaceRegistry.pinnedSessionIds ?? [];
+        console.error(`[quire] host workspace archive count=${archived.length} ids=${archived.join(',')}`);
+        console.error(`[quire] host workspace pin count=${pinned.length} ids=${pinned.join(',')}`);
       } catch (error) {
         console.error(`[quire] host session list diagnostic failed: ${String(error)}`);
       }
