@@ -25,7 +25,7 @@ C 编译器（native addon）与可下载的 Electron 依赖。
 （允许一次 / 拒绝）、命令输出与刷新持久化。DSH 权限三档已映射到 Codex，并强制
 `approvalsReviewer=user`，沙箱升级请求会进入 DSH 审批流程。
 
-仍未完成：旧会话读取；也还没有生产部署入口。
+仍未完成：旧会话读取、重启后会话列表/默认会话；也还没有生产部署入口。
 当前以开发脚本运行，生产前端仍是另一个项目。
 
 开发、类型检查与 fake smoke 的步骤见 [`docs/runbooks/development.md`](docs/runbooks/development.md)；
