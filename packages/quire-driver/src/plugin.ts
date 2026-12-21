@@ -492,6 +492,21 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
     });
   });
 
+  ctx.inject?.(['sessionController', 'workspaceRegistry'], (scope: any) => {
+    const timer = setTimeout(async () => {
+      try {
+        const listed = await scope.sessionController.list({}, new AbortController().signal);
+        const sessions = listed.items.slice(0, 20).map((item: any) => `${item.sessionId}:blank=${item.blank}:format=${item.formatStatus ?? '-'}:running=${item.running}:cwd=${item.cwd ?? '-'}`);
+        console.error(`[quire] host session list count=${listed.items.length} ${sessions.join(' | ')}`);
+        const workspaces = scope.workspaceRegistry.list();
+        console.error(`[quire] host workspaces count=${workspaces.length} ${workspaces.map((ws: any) => `${ws.title}@${ws.path}=[${ws.sessionIds.join(',')}]`).join(' | ')}`);
+      } catch (error) {
+        console.error(`[quire] host session list diagnostic failed: ${String(error)}`);
+      }
+    }, 2500);
+    scope.effect(() => () => clearTimeout(timer));
+  });
+
   ctx.effect(() => ctx.llm.registerAdapter(['codex'], {
     providerInfo: (provider: string) => ({ id: provider, name: 'Codex' }),
     providerRetryPolicy: () => undefined,
