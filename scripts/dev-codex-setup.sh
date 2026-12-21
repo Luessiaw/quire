@@ -68,11 +68,15 @@ cat > "$DEST/quire-hide.yml" <<'YAML'
   disabled: true
 - id: ui-settings-agent-loop
   disabled: true
+- id: ui-agent-preset
+  disabled: true
 - id: ui-settings-subagent
   disabled: true
 - id: ui-settings-web-search
   disabled: true
 - id: ui-settings-models
+  disabled: true
+- id: ui-settings-session-log
   disabled: true
 - id: ui-plugin-manager
   disabled: true

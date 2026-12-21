@@ -307,6 +307,25 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function hideSettingsRows() {
+      var rows = document.querySelectorAll('[class*="_row"]');
+      for (var i = 0; i < rows.length; i += 1) {
+        var row = rows[i];
+        var text = (row.textContent || "").trim();
+        if (text.startsWith("当前版本：") || text.startsWith("Current version:")
+          || text.includes("显示代码工作视图") || text.includes("Show coding view")) {
+          row.style.display = "none";
+        }
+      }
+      var buttons = document.querySelectorAll("button, [role=button]");
+      for (var j = 0; j < buttons.length; j += 1) {
+        var label = (buttons[j].textContent || "").trim();
+        if (label === "打开配置文件" || label === "Open configuration file") {
+          buttons[j].style.display = "none";
+        }
+      }
+    }
+
     function installTextLayer() {
       var root = document.body || document.documentElement;
       var scheduled = false;
@@ -314,6 +333,7 @@ window.__ModuleLoader__.load({
         scheduled = false;
         updateHero();
         updateStatusText();
+        hideSettingsRows();
         if (document.title !== TITLE) document.title = TITLE;
       }
       function schedule() {

@@ -18,6 +18,7 @@ Quire 的浏览器品牌/主题客户端插件，加载在 vendored DSH Web 客�
   `What can I help with?` / `有什么可以帮你？`；运行状态 `Deep diving` /
   `深度求索中` → `ChatGPT is thinking` / `ChatGPT 正在思考`；隐藏首屏 `Preview`。
 - 用 CSS 把运行时的 DSH 鲸尾图标替换为 Quire Spark。
+- 配合 hide 配置隐藏 `ui-brand-official`、`ui-settings-models`、`ui-agent-preset`、`ui-settings-session-log`；文案适配器还隐藏设置中的 DSH 版本、开发者工具行和“打开配置文件”按钮。
 
 ## 不做什么
 
