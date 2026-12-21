@@ -9,6 +9,7 @@
 |---|---|
 | `vendor/dsh/` | 冻结的 DSH 0.2.1-rc.5 源码快照，提供网页前端、session、agent、approval 与 LLM adapter 基础设施 |
 | `packages/quire-driver/` | Quire 驱动包：Codex app-server JSON-RPC、thread 映射、事件投影与 DSH 插件接入 |
+| `packages/quire-web/` | 浏览器客户端插件：品牌插槽、主题 token、可见 DSH 文案适配；不修改 vendor DSH |
 | `scripts/build.sh` | 从 vendor 快照构建 DSH artifacts 与 web 产物 |
 | `scripts/dev-codex-setup.sh` | 开发用启动脚本：同步源码、生成 `quire-patch.yml`/`quire-hide.yml`、构建并运行 headless、resume 或 web 模式 |
 | `docs/` | 项目文档与索引 |
@@ -57,6 +58,6 @@ LLM adapter 接收。驱动包内部分工如下：
 - steer、重启恢复、真实 cancel（assistant `interrupted=true`、`turn/end` `error=interrupted`）和两会话并发已验证；queue 仅由 fake 覆盖且用户暂不需要 UI 验证。
 - token usage 映射已通过校验；输入框底部额度行、设置页额度卡片、每轮 token/breakdown 与 assistant source 模型归因均已真机验证，旧悬浮徽标已移除。
 - 工具卡 presenter 已通过 fake-smoke 与真机验证：命令终端卡、新增文件 diff 卡、`gpt-5.6-luna` + `high` 的 reasoning 思考块均正常；reasoning summary 事件在 web.log 可见。会话内权限切换于 2026-12-21 真机验证通过：`thread/settings/update` 生效、模型保持、无 `thread replaced`、审批卡正常。
-- 2026-12-21 真机反馈重启后侧栏只显示当前会话/空白会话，未归档、未新建；host 诊断显示 24 个会话、`srv` workspace 包含 `0e6a54e5` 与 `fb289b44`，但 `fb289b44` 虽有 16 条消息却 `blank=true`。首版通过 `sessionController.projections` 重算后 host list 仍为 blank=true；已改用 `sessionQuery.readSession` + `sessionProjectionCache.coldSnapshot` 重写缓存（quire 82ec7c9），由 Q3-T09 跟踪，待重启验证。
-- 尚未固化部署入口；开发脚本包含主机特定路径与 Codex 二进制路径。
-- 前端仍由 vendor DSH 加启动 patch 交付，`packages/quire-web` 尚未建立。
+- 2026-12-21 生产验证：侧栏缺失源于 22 条继承的 workspace 归档记录；取消归档后 `srv` 组 21 条历史可读，两个 legacy-cwd 测试会话移入 quarantine，Q3-T09 关闭。旧 `fb289b44` 的 DSH 日志仅含设置事件，其 Codex 线程历史按用户决定不再导入。
+- 生产部署配置在私有运维仓库；`scripts/dev-codex-setup.sh` 仍只是开发入口，包含主机特定路径与 Codex 二进制路径。
+- 前端由 vendor DSH 加启动 patch 交付；`packages/quire-web` 通过 `dsh.client` 作为客户端插件加载，负责 ChatGPT [Quire] 品牌和主题。构建脚本只对 web dist 做标题/favicon/manifest 收尾，不改 DSH 源码。

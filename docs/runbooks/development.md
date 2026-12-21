@@ -15,7 +15,8 @@ bash scripts/build.sh
 ```
 
 脚本按锁文件安装依赖并调用 DSH 官方 artifacts 构建，产物在
-`vendor/dsh/apps/web/dist/index.html`。
+`vendor/dsh/apps/web/dist/index.html`。随后把 `packages/quire-web/assets/` 的品牌 favicon
+与 PWA manifest 写入 dist，并以 `ChatGPT [Quire]` 作为页面标题。
 
 ## 驱动类型检查
 
@@ -39,8 +40,8 @@ thread resume。成功时应输出 `turn: completed "pong"`，并以退出码 0 
 `scripts/dev-codex-setup.sh` 面向 codex 服务用户，默认路径是服务侧路径，不能在 dsh agent
 中直接当成部署命令运行。它会把源码同步到 `DEST`，生成：
 
-- `quire-patch.yml`：启用 `quire-driver`，配置 Codex 二进制与 `CODEX_HOME`；
-- `quire-hide.yml`：隐藏 DSH-only 入口。
+- `quire-patch.yml`：启用 `quire-driver`（Codex 配置）与 `quire-web`（浏览器品牌/主题客户端插件）；
+- `quire-hide.yml`：隐藏 DSH-only 入口、`ui-brand-official` 与 `ui-settings-models`。
 
 支持的模式由 `QUIRE_MODE` 选择：
 
@@ -50,5 +51,6 @@ QUIRE_MODE=resume    # resume smoke
 QUIRE_MODE=web       # 启动开发 web 服务
 ```
 
-该脚本包含主机特定的 Codex 二进制、监听地址与 public URL；它不是生产部署入口。部署单元
-的固化与真实 Codex 网页端验收仍未完成，当前状态见 `README.md` 的「状态」章节。
+该脚本包含主机特定的 Codex 二进制、监听地址与 public URL；它不是生产部署入口。生产部署
+配置在私有运维仓库，当前状态见 `README.md` 的「状态」章节；品牌与主题由
+`packages/quire-web` 提供，`scripts/build.sh` 在 web 构建后设置标题、favicon 与 manifest。

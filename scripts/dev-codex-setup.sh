@@ -27,6 +27,9 @@ cat > "$DEST/quire-patch.yml" <<YAML
         mapFile: $CODEX_HOME_DIR/threads.json
         provider: codex
         model: gpt-6.2-sol
+- insert:
+    - id: quire-web
+      name: file://$DEST/packages/quire-web/src/host.js
 YAML
 if [ "${QUIRE_AUTO_APPROVE:-0}" = "1" ]; then
   cat >> "$DEST/quire-patch.yml" <<YAML
@@ -57,6 +60,8 @@ cat > "$DEST/quire-hide.yml" <<'YAML'
   disabled: true
 - id: ui-deliverables
   disabled: true
+- id: ui-brand-official
+  disabled: true
 - id: ui-settings-account
   disabled: true
 - id: ui-settings-plugins
@@ -66,6 +71,8 @@ cat > "$DEST/quire-hide.yml" <<'YAML'
 - id: ui-settings-subagent
   disabled: true
 - id: ui-settings-web-search
+  disabled: true
+- id: ui-settings-models
   disabled: true
 - id: ui-plugin-manager
   disabled: true
