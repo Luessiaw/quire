@@ -21,7 +21,7 @@ export class CodexThread {
       this.consume(message);
       if (message.method === 'thread/settings/updated' && (message.params as any)?.threadId === this.id) {
         const settings = (message.params as any)?.threadSettings ?? {};
-        console.error(`[quire] thread settings updated thread=${this.id} model=${settings.model ?? '-'} effort=${settings.effort ?? '-'} sandbox=${settings.sandboxPolicy?.type ?? '-'} approval=${settings.approvalPolicy ?? '-'} reviewer=${settings.approvalsReviewer ?? '-'}`);
+        console.error(`[quire] thread settings updated thread=${this.id} model=${settings.model ?? '-'} effort=${settings.effort ?? '-'} summary=${settings.summary ?? '-'} sandbox=${settings.sandboxPolicy?.type ?? '-'} approval=${settings.approvalPolicy ?? '-'} reviewer=${settings.approvalsReviewer ?? '-'}`);
       }
     });
   }
@@ -71,6 +71,7 @@ export class CodexThread {
       input: [{ type: 'text', text, text_elements: [] }],
       ...(settings.model ? { model: settings.model } : {}),
       ...(settings.reasoningEffort ? { effort: settings.reasoningEffort } : {}),
+      summary: 'auto',
     })) as { turn: { id: string } };
     const turnId = started.turn.id;
     console.error('[turn] started', turnId);

@@ -85,6 +85,7 @@ export class TurnProjector {
   private readonly usages = new Map<string, Record<string, number | undefined>>();
   private readonly times: number[] = [];
   private readonly reasoningParts = new Map<number, string>();
+  private readonly reasoningLogged = new Set<string>();
   private assistantMessages = 0;
   private stepAssistantCount = 0;
 
@@ -274,7 +275,21 @@ export class TurnProjector {
     if (notification.method === 'item/reasoning/summaryTextDelta') {
       if (typeof params.delta !== 'string' || params.delta.length === 0) return { events: [] };
       const index = typeof params.summaryIndex === 'number' ? params.summaryIndex : 0;
+      const key = `${params.itemId ?? ''}:${index}`;
+      if (!this.reasoningLogged.has(key)) {
+        this.reasoningLogged.add(key);
+        console.error(`[quire] reasoning summary item=${params.itemId ?? '-'} index=${index}`);
+      }
       this.reasoningParts.set(index, (this.reasoningParts.get(index) ?? '') + params.delta);
+      return { events: [] };
+    }
+    if (notification.method === 'item/reasoning/textDelta') {
+      if (typeof params.delta !== 'string' || params.delta.length === 0) return { events: [] };
+      const key = `text:${params.itemId ?? ''}`;
+      if (!this.reasoningLogged.has(key)) {
+        this.reasoningLogged.add(key);
+        console.error(`[quire] reasoning text item=${params.itemId ?? '-'}`);
+      }
       return { events: [] };
     }
     if (notification.method === 'item/reasoning/summaryPartAdded') {
