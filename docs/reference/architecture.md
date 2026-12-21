@@ -57,6 +57,6 @@ LLM adapter 接收。驱动包内部分工如下：
 - steer、重启恢复、真实 cancel（assistant `interrupted=true`、`turn/end` `error=interrupted`）和两会话并发已验证；queue 仅由 fake 覆盖且用户暂不需要 UI 验证。
 - token usage 映射已通过校验；输入框底部额度行、设置页额度卡片、每轮 token/breakdown 与 assistant source 模型归因均已真机验证，旧悬浮徽标已移除。
 - 工具卡 presenter 已通过 fake-smoke 与真机验证：命令终端卡、新增文件 diff 卡、`gpt-5.6-luna` + `high` 的 reasoning 思考块均正常；reasoning summary 事件在 web.log 可见。会话内权限切换于 2026-12-21 真机验证通过：`thread/settings/update` 生效、模型保持、无 `thread replaced`、审批卡正常。
-- 2026-12-21 真机反馈重启后侧栏只显示当前会话/空白会话，未归档、未新建；host 诊断显示 24 个会话、`srv` workspace 包含 `0e6a54e5` 与 `fb289b44`，但 `fb289b44` 虽有 16 条消息却 `blank=true`。已加启动时对 blank 会话重算投影并回写缓存（quire 550a7a5），由 Q3-T09 跟踪，待重启验证。
+- 2026-12-21 真机反馈重启后侧栏只显示当前会话/空白会话，未归档、未新建；host 诊断显示 24 个会话、`srv` workspace 包含 `0e6a54e5` 与 `fb289b44`，但 `fb289b44` 虽有 16 条消息却 `blank=true`。首版通过 `sessionController.projections` 重算后 host list 仍为 blank=true；已改用 `sessionQuery.readSession` + `sessionProjectionCache.coldSnapshot` 重写缓存（quire 82ec7c9），由 Q3-T09 跟踪，待重启验证。
 - 尚未固化部署入口；开发脚本包含主机特定路径与 Codex 二进制路径。
 - 前端仍由 vendor DSH 加启动 patch 交付，`packages/quire-web` 尚未建立。
