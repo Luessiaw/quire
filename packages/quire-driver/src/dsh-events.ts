@@ -26,10 +26,21 @@ type FileChange = {
   diff?: string;
 };
 
-function parseFileDiff(diff: unknown): { oldText: string | null; newText: string } {
+function parseFileDiff(diff: unknown, kind?: string): { oldText: string | null; newText: string } {
   if (typeof diff !== 'string') return { oldText: null, newText: '' };
-  const lines = diff.replace(/\r\n/g, '\n').split('\n');
+  const normalized = diff.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
   const firstHunk = lines.findIndex((line) => line.startsWith('@@'));
+  const hasHeader = lines.some((line) => line.startsWith('diff --git ')
+    || line.startsWith('--- ') || line.startsWith('+++ ') || line.startsWith('index '));
+  const looksLikeDiff = firstHunk !== -1 || hasHeader
+    || lines.some((line) => line.startsWith('+') || line.startsWith('-') || line.startsWith(' '));
+  if (!looksLikeDiff || (kind === 'add' && firstHunk === -1 && !hasHeader)) {
+    const content = normalized.endsWith('\n') ? normalized.slice(0, -1) : normalized;
+    return kind === 'delete'
+      ? { oldText: content, newText: '' }
+      : { oldText: null, newText: content };
+  }
   const relevant = firstHunk === -1 ? lines : lines.slice(firstHunk + 1);
   const oldLines: string[] = [];
   const newLines: string[] = [];
@@ -149,7 +160,7 @@ export class TurnProjector {
 
   private fileToolView(changes: FileChange[]): { name: 'edit' | 'write'; arguments: string; meta: { diffs: any[] }; summary: string } {
     const first = changes[0]!;
-    const firstParsed = parseFileDiff(first.diff);
+    const firstParsed = parseFileDiff(first.diff, first.kind?.type);
     const allAdd = changes.every((change) => change.kind?.type === 'add');
     const name = allAdd ? 'write' : 'edit';
     const filePath = first.path ?? '';
@@ -157,8 +168,8 @@ export class TurnProjector {
       ? { file_path: filePath, content: firstParsed.newText }
       : { file_path: filePath, old_string: firstParsed.oldText ?? '', new_string: firstParsed.newText };
     const diffs = changes.map((change) => {
-      const parsed = parseFileDiff(change.diff);
       const kind = change.kind?.type;
+      const parsed = parseFileDiff(change.diff, kind);
       return {
         path: change.path ?? '',
         oldText: kind === 'add' ? null : parsed.oldText,
@@ -172,7 +183,7 @@ export class TurnProjector {
   private debugFileChanges(changes: FileChange[]): void {
     for (const change of changes) {
       const kind = change.kind?.type;
-      const parsed = parseFileDiff(change.diff);
+      const parsed = parseFileDiff(change.diff, kind);
       if (kind !== 'delete' && parsed.newText.length === 0 && typeof change.diff === 'string' && change.diff.length > 0) {
         console.error(`[quire] fileChange parse-empty path=${change.path ?? '-'} kind=${kind ?? '-'} diffLen=${change.diff.length} shape=${diffShape(change.diff)}`);
       }

@@ -140,11 +140,25 @@ for (const [seq, row] of fileRows.entries()) {
 }
 console.log('file format: valid events=', fileRows.length);
 
+const addLive: any[] = [];
+await runner.turn('session-1', 'file-add', 7, undefined, (event) => addLive.push(event));
+const addCall = addLive.find((event) => event.type === 'tool/call');
+if ((addCall?.data as any)?.name !== 'write') throw new Error('added file must use the DSH write presenter');
+const addArgs = JSON.parse((addCall?.data as any)?.arguments ?? '{}');
+if (addArgs.file_path !== '/work/added.txt' || addArgs.content !== 'one\ntwo\nthree') {
+  throw new Error('raw add-file content mismatch');
+}
+const addResult = addLive.find((event) => event.type === 'tool/result');
+const addDiff = (addResult?.data as any)?.meta?.diffs?.[0];
+if (addDiff?.path !== '/work/added.txt' || addDiff?.oldText !== null || addDiff?.newText !== 'one\ntwo\nthree') {
+  throw new Error('raw add-file diff metadata mismatch');
+}
+
 const resumedRunner = new CodexRunner(rpc, map, { provider: 'codex', model: 'default-model' });
 const resumed = await resumedRunner.resume('session-1');
 console.log('resumed:', resumed.threadId);
 if (resumed.threadId !== 'thread-1') throw new Error('resume mismatch');
-const resumedTurn = await resumedRunner.turn('session-1', 'run pwd again', 7, undefined, () => {});
+const resumedTurn = await resumedRunner.turn('session-1', 'run pwd again', 8, undefined, () => {});
 const resumedAssistant = [...resumedTurn.events].reverse().find((event) => event.type === 'assistant/message');
 if ((resumedAssistant?.data.message as any)?.source?.model !== 'fake-model') {
   throw new Error('resumed turn must attribute usage to the thread model');

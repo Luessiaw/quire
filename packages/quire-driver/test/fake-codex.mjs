@@ -118,6 +118,25 @@ async function runFileChangeTurn() {
   notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } });
 }
 
+async function runFileAddTurn() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  notify('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'inProgress' } });
+  const changes = [{
+    path: '/work/added.txt',
+    kind: { type: 'add' },
+    diff: 'one\ntwo\nthree\n',
+  }];
+  notify('item/started', {
+    threadId: 'thread-1', turnId: 'turn-1',
+    item: { type: 'fileChange', id: 'patch-add-1', status: 'inProgress', changes },
+  });
+  notify('item/completed', {
+    threadId: 'thread-1', turnId: 'turn-1',
+    item: { type: 'fileChange', id: 'patch-add-1', status: 'completed', changes },
+  });
+  notify('turn/completed', { threadId: 'thread-1', turn: { id: 'turn-1', status: 'completed' } });
+}
+
 rl.on('line', (line) => {
   let message;
   try { message = JSON.parse(line); } catch { return; }
@@ -172,6 +191,7 @@ rl.on('line', (line) => {
       if (text.includes('mcp-elicitation')) void runElicitationTurn();
       else if (text.includes('long-turn')) void runLongTurn();
       else if (text.includes('file-change')) void runFileChangeTurn();
+      else if (text.includes('file-add')) void runFileAddTurn();
       else void runTurn();
       break;
     }
