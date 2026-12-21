@@ -43,7 +43,7 @@ LLM adapter 接收。驱动包内部分工如下：
 - 收到 `mcpServer/elicitation/request` 时明确返回 decline，避免会话挂起。
 - 提供 `account/rateLimits/read`、`/quire/quota`、输入框底部额度行与设置页额度卡片（5 小时/本周剩余、刷新时间、更新时间）；每轮 token 由 DSH 的 `deriveTurnTokenUsage` 从 assistant/message usage 派生。
 - 提供 fake Codex 集成测试，覆盖模型目录、额度、turn、工具链、审批与 thread resume；plugin-smoke 覆盖工具/steer 的 assistant 文本切分，fake-smoke 断言 assistant 消息独占 step，并用 DSH `session-format-catalog` 严格校验。
-- 工具卡映射：`commandExecution` → DSH `bash` 终端卡（command/description/workdir）；`fileChange` → `edit`/`write` 工具卡并携带 diff `meta`（由 unified diff 还原 oldText/newText）；`reasoning` summary → assistant/message 的 reasoning 块。
+- 工具卡映射：`commandExecution` → DSH `bash` 终端卡（command/description/workdir）；`fileChange` → `edit`/`write` 工具卡并携带 diff `meta`（由 unified diff 或 raw 内容还原 oldText/newText）；`reasoning` summary → assistant/message 的 reasoning 块；`turn/start` 显式传 `summary=auto`。
 
 ## 验证状态
 
@@ -56,6 +56,6 @@ LLM adapter 接收。驱动包内部分工如下：
 - DSH-only 的目标、子代理、工作流、定时、轨迹、交付物入口已隐藏并通过网页检查。
 - steer、重启恢复、真实 cancel（assistant `interrupted=true`、`turn/end` `error=interrupted`）和两会话并发已验证；queue 仅由 fake 覆盖且用户暂不需要 UI 验证。
 - token usage 映射已通过校验；输入框底部额度行、设置页额度卡片、每轮 token/breakdown 与 assistant source 模型归因均已真机验证，旧悬浮徽标已移除。
-- 工具卡 presenter 的事件、diff metadata 与 DSH session 格式已由 fake-smoke 校验；真机命令终端卡已通过；`+0 -0` 原因已定位为 add 的 `FileUpdateChange.diff` 是 raw 内容，已修复解析（quire 8102afc）待重启确认；reasoning 块待确认。会话内权限切换于 2026-12-21 真机验证通过：`thread/settings/update` 生效、模型保持、无 `thread replaced`、审批卡正常。
+- 工具卡 presenter 的事件、diff metadata 与 DSH session 格式已由 fake-smoke 校验；真机命令终端卡、三行新增文件 diff 卡已通过；reasoning 首次测试实际模型为 `gpt-6-sol` + `high`，未出现思考块；已显式 `summary=auto` 并记录 reasoning delta（quire 908a203），待用 `gpt-5.6-luna` + `high` 复测。会话内权限切换于 2026-12-21 真机验证通过：`thread/settings/update` 生效、模型保持、无 `thread replaced`、审批卡正常。
 - 尚未固化部署入口；开发脚本包含主机特定路径与 Codex 二进制路径。
 - 前端仍由 vendor DSH 加启动 patch 交付，`packages/quire-web` 尚未建立。
