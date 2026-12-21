@@ -56,6 +56,6 @@ LLM adapter 接收。驱动包内部分工如下：
 - DSH-only 的目标、子代理、工作流、定时、轨迹、交付物入口已隐藏并通过网页检查。
 - steer、重启恢复、真实 cancel（assistant `interrupted=true`、`turn/end` `error=interrupted`）和两会话并发已验证；queue 仅由 fake 覆盖且用户暂不需要 UI 验证。
 - token usage 映射已通过校验；输入框底部额度行、设置页额度卡片、每轮 token/breakdown 与 assistant source 模型归因均已真机验证，旧悬浮徽标已移除。
-- 工具卡 presenter 的事件、diff metadata 与 DSH session 格式已由 fake-smoke 校验；真机命令终端卡已通过；创建三行文件的 diff 卡显示 `+0 -0`，已加 fileChange 解析日志与诊断字段待定位；reasoning 块待确认。会话内权限切换改用 `thread/settings/update`（quire 16b9368），待真机验证。
+- 工具卡 presenter 的事件、diff metadata 与 DSH session 格式已由 fake-smoke 校验；真机命令终端卡已通过；`+0 -0` 原因已定位为 add 的 `FileUpdateChange.diff` 是 raw 内容，已修复解析（quire 8102afc）待重启确认；reasoning 块待确认。会话内权限切换于 2026-12-21 真机验证通过：`thread/settings/update` 生效、模型保持、无 `thread replaced`、审批卡正常。
 - 尚未固化部署入口；开发脚本包含主机特定路径与 Codex 二进制路径。
 - 前端仍由 vendor DSH 加启动 patch 交付，`packages/quire-web` 尚未建立。
