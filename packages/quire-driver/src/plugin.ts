@@ -493,9 +493,23 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
   });
 
   ctx.inject?.(['sessionController', 'workspaceRegistry'], (scope: any) => {
-    const timer = setTimeout(async () => {
+    const controller = new AbortController();
+    scope.effect(() => () => controller.abort());
+    void (async () => {
       try {
-        const listed = await scope.sessionController.list({}, new AbortController().signal);
+        const before = await scope.sessionController.list({}, controller.signal);
+        const blanks = before.items.filter((item: any) => item.blank);
+        for (const item of blanks) {
+          try {
+            await scope.sessionController.projections({ sessionId: item.sessionId }, controller.signal);
+          } catch (error) {
+            console.error(`[quire] warm blank session failed ${item.sessionId}: ${String(error)}`);
+          }
+        }
+        if (blanks.length > 0) {
+          console.error(`[quire] warmed blank sessions count=${blanks.length} ids=${blanks.map((item: any) => item.sessionId).join(',')}`);
+        }
+        const listed = await scope.sessionController.list({}, controller.signal);
         const sessions = listed.items.slice(0, 20).map((item: any) => `${item.sessionId}:blank=${item.blank}:format=${item.formatStatus ?? '-'}:running=${item.running}:cwd=${item.cwd ?? '-'}`);
         console.error(`[quire] host session list count=${listed.items.length} ${sessions.join(' | ')}`);
         const workspaces = scope.workspaceRegistry.list();
@@ -503,8 +517,7 @@ export function apply(ctx: any, options: QuirePluginOptions = {}): void {
       } catch (error) {
         console.error(`[quire] host session list diagnostic failed: ${String(error)}`);
       }
-    }, 2500);
-    scope.effect(() => () => clearTimeout(timer));
+    })();
   });
 
   ctx.effect(() => ctx.llm.registerAdapter(['codex'], {
