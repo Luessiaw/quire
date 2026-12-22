@@ -14,8 +14,8 @@ window.__ModuleLoader__.load({
     var h = React.createElement;
 
     var TITLE = "Codex [Quire]";
-    var MARK_D = "M12 1.6c.6 5.2 3.2 7.8 8.4 8.4-5.2.6-7.8 3.2-8.4 8.4-.6-5.2-3.2-7.8-8.4-8.4 5.2-.6 7.8-3.2 8.4-8.4Z";
-    var RUNNING_MASK = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.6c.6 5.2 3.2 7.8 8.4 8.4-5.2.6-7.8 3.2-8.4 8.4-.6-5.2-3.2-7.8-8.4-8.4 5.2-.6 7.8-3.2 8.4-8.4Z' fill='%23000'/%3E%3C/svg%3E\")";
+    var MARK_D = "M12 3.6c.6 5.2 3.2 7.8 8.4 8.4-5.2.6-7.8 3.2-8.4 8.4-.6-5.2-3.2-7.8-8.4-8.4 5.2-.6 7.8-3.2 8.4-8.4Z";
+    var RUNNING_MASK = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.6c.6 5.2 3.2 7.8 8.4 8.4-5.2.6-7.8 3.2-8.4 8.4-.6-5.2-3.2-7.8-8.4-8.4 5.2-.6 7.8-3.2 8.4-8.4Z' fill='%23000'/%3E%3C/svg%3E\")";
 
     var CSS = `
       :root {
@@ -145,6 +145,8 @@ window.__ModuleLoader__.load({
 
       .quire-mark,
       .quire-hero-mark {
+        position: relative;
+        top: 1.5px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -154,8 +156,8 @@ window.__ModuleLoader__.load({
       .quire-hero-mark svg { display: block; }
       .quire-hero-mark { animation: quire-breathe 7s ease-in-out infinite; }
       @keyframes quire-breathe {
-        0%, 100% { transform: translateY(0) scale(1); }
-        50% { transform: translateY(-1px) scale(1.04); }
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.04); }
       }
       @media (prefers-reduced-motion: reduce) {
         .quire-hero-mark { animation: none; }
