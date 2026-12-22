@@ -60,4 +60,4 @@ LLM adapter 接收。驱动包内部分工如下：
 - 工具卡 presenter 已通过 fake-smoke 与真机验证：命令终端卡、新增文件 diff 卡、`gpt-5.6-luna` + `high` 的 reasoning 思考块均正常；reasoning summary 事件在 web.log 可见。会话内权限切换于 2026-12-21 真机验证通过：`thread/settings/update` 生效、模型保持、无 `thread replaced`、审批卡正常。
 - 2026-12-21 生产验证：侧栏缺失源于 22 条继承的 workspace 归档记录；取消归档后 `srv` 组 21 条历史可读，两个 legacy-cwd 测试会话移入 quarantine，Q3-T09 关闭。旧 `fb289b44` 的 DSH 日志仅含设置事件，其 Codex 线程历史按用户决定不再导入。
 - 生产部署配置在私有运维仓库；`scripts/dev-codex-setup.sh` 仍只是开发入口，包含主机特定路径与 Codex 二进制路径。
-- 前端由 vendor DSH 加启动 patch 交付；`packages/quire-web` 通过 `dsh.client` 作为客户端插件加载，负责 ChatGPT [Quire] 品牌和主题。构建脚本只对 web dist 做标题/favicon/manifest 收尾，不改 DSH 源码。
+- 前端由 vendor DSH 加启动 patch 交付；`packages/quire-web` 通过 `dsh.client` 作为客户端插件加载，负责 Codex [Quire] 品牌和主题。构建脚本只对 web dist 做标题/favicon/manifest 收尾，不改 DSH 源码。

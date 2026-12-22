@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
     var React = require("react");
     var h = React.createElement;
 
-    var TITLE = "ChatGPT [Quire]";
+    var TITLE = "Codex [Quire]";
     var MARK_D = "M12 1.6c.6 5.2 3.2 7.8 8.4 8.4-5.2.6-7.8 3.2-8.4 8.4-.6-5.2-3.2-7.8-8.4-8.4 5.2-.6 7.8-3.2 8.4-8.4Z";
     var RUNNING_MASK = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.6c.6 5.2 3.2 7.8 8.4 8.4-5.2.6-7.8 3.2-8.4 8.4-.6-5.2-3.2-7.8-8.4-8.4 5.2-.6 7.8-3.2 8.4-8.4Z' fill='%23000'/%3E%3C/svg%3E\")";
 
@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
       }
 
       /* Replace DSH's bluish static palette and DeepSeek blues with a neutral
-         ink/gray scale plus ChatGPT-style green. Static vars are declared on
+         ink/gray scale plus Codex-style green. Static vars are declared on
          both body selectors so the dark block cannot win on specificity. */
       body, body[data-ds-dark-theme] {
         --dsw-static-deepseek-50: #EAF7F2 !important;
@@ -228,7 +228,7 @@ window.__ModuleLoader__.load({
 
     function BrandName() {
       return h("span", { className: "quire-wordmark" },
-        h("span", { className: "quire-wordmark-main" }, "ChatGPT"),
+        h("span", { className: "quire-wordmark-main" }, "Codex"),
         h("span", { className: "quire-wordmark-badge" }, "Quire"));
     }
 
@@ -301,8 +301,8 @@ window.__ModuleLoader__.load({
       for (var i = 0; i < elements.length; i += 1) {
         replaceTextNodes(elements[i], function (value) {
           return value
-            .replaceAll("深度求索中", "ChatGPT 正在思考")
-            .replaceAll("Deep diving", "ChatGPT is thinking");
+            .replaceAll("深度求索中", "Codex 正在思考")
+            .replaceAll("Deep diving", "Codex is thinking");
         });
       }
     }

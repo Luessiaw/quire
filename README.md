@@ -26,8 +26,7 @@ C 编译器（native addon）与可下载的 Electron 依赖。
 `approvalsReviewer=user`，沙箱升级请求会进入 DSH 审批流程。
 
 2026-12-21 起，本项目已作为生产工作台部署（部署配置留在私有仓库）；`/healthz` 提供
-无 cookie 的健康检查。UI 品牌为 **ChatGPT [Quire]**：自绘图标、ChatGPT 风格的绿/黑
-配色，由 `packages/quire-web` 浏览器客户端插件替换 DSH 品牌插槽和主题；DSH 引擎源码
+无 cookie 的健康检查。UI 品牌为 **Codex [Quire]**：自绘图标、绿/黑配色，由 `packages/quire-web` 浏览器客户端插件替换 DSH 品牌插槽和主题；DSH 引擎源码
 保持冻结。旧原生 Codex 历史读取未实现，生产按用户决定不迁移旧历史；MCP/web/image
 工具卡与队列 UI 等仍在继续完善。
 
@@ -49,8 +48,8 @@ docs/                    公开文档与索引
 - DSH：MIT，见 `LICENSE` 与 `NOTICE`；Quire 只借用其当前版本的页面与规则，
   不跟随上游升级。
 - Covro：MIT；本仓库可能包含从其协议层提取的代码，保留版权与来源注释。
-- Codex / ChatGPT：OpenAI 的产品与商标；Quire 不是 OpenAI 官方项目，界面中的
-  ChatGPT 名称和自绘图标仅用于描述工作台风格。
+- Codex：OpenAI 的产品与商标；Quire 不是 OpenAI 官方项目，界面中的 Codex 名称和
+  自绘图标仅用于描述工作台风格。
 
 ## 安全
 

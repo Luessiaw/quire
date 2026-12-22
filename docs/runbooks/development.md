@@ -16,7 +16,7 @@ bash scripts/build.sh
 
 脚本按锁文件安装依赖并调用 DSH 官方 artifacts 构建，产物在
 `vendor/dsh/apps/web/dist/index.html`。随后把 `packages/quire-web/assets/` 的品牌 favicon
-与 PWA manifest 写入 dist，并以 `ChatGPT [Quire]` 作为页面标题。
+与 PWA manifest 写入 dist，并以 `Codex [Quire]` 作为页面标题。
 
 ## 驱动类型检查
 
