@@ -39,6 +39,7 @@ C 编译器（native addon）与可下载的 Electron 依赖。
 vendor/dsh/              冻结的 DSH 0.2.1-rc.5（b830ec9，见 PIN）
 packages/quire-driver/   协议翻译与生命周期（独立包）
 packages/quire-web/      浏览器品牌/主题客户端插件
+packages/quire-recovery/ 一次性 Codex 历史回填插件（需生产 patch 显式配置）
 scripts/                 构建与开发启动脚本
 docs/                    公开文档与索引
 ```

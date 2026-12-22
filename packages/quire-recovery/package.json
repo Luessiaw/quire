@@ -1,0 +1,8 @@
+{
+  "name": "@quire/recovery",
+  "version": "0.1.0",
+  "private": true,
+  "description": "One-off Quire recovery: replay exported Codex thread history into DSH session storage",
+  "type": "module",
+  "main": "src/host.js"
+}
