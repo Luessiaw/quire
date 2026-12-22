@@ -69,6 +69,16 @@ class CodexAgent {
   ) {
     this.id = id;
     this.session = session;
+    // A resumed DSH log may already contain recovered/historical turns. The
+    // next live turn must continue after them; otherwise the append-only log
+    // becomes invalid ("turn/start does not open the expected turn").
+    try {
+      const existing = session.snapshotEvents ? session.snapshotEvents(0) : [];
+      this.turnNumber = existing.reduce((max: number, event: any) =>
+        typeof event?.data?.turn === 'number' ? Math.max(max, event.data.turn) : max, 0);
+    } catch {
+      this.turnNumber = 0;
+    }
     if (typeof ownerCtx?.plugin === 'function') {
       this.scope = createScope(ownerCtx, this);
       this.ctx = this.scope.ctx;
