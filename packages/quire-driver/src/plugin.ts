@@ -411,6 +411,14 @@ export class QuireFactory {
           inheritedEventCount: handle.inheritedEventCount,
           eventState: cold.eventState,
         });
+        // The seeded Session constructor appends its end-seed marker at the
+        // next seq. It is not emitted as a live event, so write it through the
+        // handle before the first turn can append at a later seq.
+        const seedMarker = session.snapshotEvents(cold.events.length);
+        if (seedMarker.length > 0) {
+          await handle.append(seedMarker);
+          await handle.flush();
+        }
       } else {
         // A live session can be opened by the session list before the Quire
         // agent exists. That session has no write handle, so live messages
@@ -432,6 +440,14 @@ export class QuireFactory {
               await handle.flush();
             } else {
               throw error;
+            }
+            if (handle) {
+              const stored = await handle.read(0, undefined);
+              const current = session.snapshotEvents ? session.snapshotEvents(0) : [];
+              if (current.length > stored.events.length) {
+                await handle.append(session.snapshotEvents(stored.events.length));
+                await handle.flush();
+              }
             }
           }
         }

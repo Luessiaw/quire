@@ -68,6 +68,7 @@ async function recoverOne(scope, target, allowCreate) {
   if (scope.sessions.get(sessionId)) throw new Error(`session already live: ${sessionId}`);
   let handle;
   let session;
+  let baseCount = 0;
   try {
     handle = await scope.sessionPersistence.open(sessionId, 'write');
     const cold = await handle.read(0, undefined);
@@ -75,6 +76,7 @@ async function recoverOne(scope, target, allowCreate) {
       await handle.close();
       return { sessionId, skipped: true, events: cold.events.length };
     }
+    baseCount = cold.events.length;
     session = scope.sessions.prepare(sessionId, {
       seed: cold.events,
       meta: structuredClone(handle.header),
@@ -88,13 +90,13 @@ async function recoverOne(scope, target, allowCreate) {
     });
     handle = await scope.sessionPersistence.create(prepared.header, { inheritedEventCount: 0 });
     session = prepared;
+    baseCount = 0;
   }
-  const before = session.events?.length ?? session.snapshotEvents(0).length;
   for (const event of historyEvents(thread)) {
     if (event.surfaceOp) session.append(event.type, event.data, { surfaceOp: event.surfaceOp });
     else session.append(event.type, event.data);
   }
-  const added = session.snapshotEvents(before);
+  const added = session.snapshotEvents(baseCount);
   await handle.append(added);
   await handle.flush();
   await handle.close();
