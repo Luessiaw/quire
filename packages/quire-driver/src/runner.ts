@@ -24,14 +24,15 @@ function sandboxPolicyFor(mode: string, cwd: string): Record<string, unknown> {
   };
 }
 
+type ApprovalHandler = (request: { method: string; params: any }) => Promise<'accept' | 'acceptForSession' | 'decline' | 'cancel'>;
+
 export class CodexRunner {
   private readonly live = new Map<string, CodexThread>();
   private readonly currentTurns = new Map<string, { threadId: string; turnId: string }>();
   private readonly projectors = new Map<string, TurnProjector>();
   private readonly sessionModels = new Map<string, string>();
-  private approvalHandler:
-    | ((request: { method: string; params: any }) => Promise<'accept' | 'acceptForSession' | 'decline' | 'cancel'>)
-    | undefined;
+  private readonly approvalHandlers = new Map<string, ApprovalHandler>();
+  private approvalHandler: ApprovalHandler | undefined;
 
   constructor(
     private readonly rpc: JsonRpcClient,
@@ -41,8 +42,24 @@ export class CodexRunner {
     rpc.onRequest((message) => { void this.handleRequest(message); });
   }
 
-  onApproval(handler: (request: { method: string; params: any }) => Promise<'accept' | 'acceptForSession' | 'decline' | 'cancel'>): void {
+  onApproval(handler: ApprovalHandler): void {
     this.approvalHandler = handler;
+  }
+
+  /** Register the approval handler for one session; returns its disposer. */
+  registerApproval(sessionId: string, handler: ApprovalHandler): () => void {
+    this.approvalHandlers.set(sessionId, handler);
+    return () => {
+      if (this.approvalHandlers.get(sessionId) === handler) this.approvalHandlers.delete(sessionId);
+    };
+  }
+
+  private approvalForThread(threadId: string | undefined): ApprovalHandler | undefined {
+    if (!threadId) return undefined;
+    for (const [sessionId, binding] of this.map.list()) {
+      if (binding.threadId === threadId) return this.approvalHandlers.get(sessionId);
+    }
+    return undefined;
   }
 
   private async handleRequest(message: { id: number | string; method: string; params?: any }): Promise<void> {
@@ -58,12 +75,13 @@ export class CodexRunner {
       this.rpc.reject(message.id, -32601, `unsupported request ${message.method}`);
       return;
     }
-    if (!this.approvalHandler) {
+    const handler = this.approvalForThread(message.params?.threadId) ?? this.approvalHandler;
+    if (!handler) {
       this.rpc.respond(message.id, permissionRequest ? { permissions: {}, scope: 'turn' } : { decision: 'decline' });
       return;
     }
     try {
-      const decision = await this.approvalHandler({ method: message.method, params: message.params });
+      const decision = await handler({ method: message.method, params: message.params });
       if (permissionRequest) {
         const permissions = decision === 'accept' || decision === 'acceptForSession'
           ? Object.fromEntries(Object.entries(message.params?.permissions ?? {}).filter(([, value]) => value !== null))

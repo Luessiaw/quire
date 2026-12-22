@@ -94,21 +94,40 @@ class CodexAgent {
         }
       }
     });
-    runner.onApproval?.(async ({ method, params }) => {
+    const approvalHandler = async ({ method, params }: { method: string; params: any }) => {
       const approval = this.ctx.get?.('approval');
-      if (!approval) return 'decline';
+      if (!approval) {
+        console.error(`[quire] approval service unavailable session=${this.id} method=${method}`);
+        return 'decline' as const;
+      }
       const toolName = method === 'item/fileChange/requestApproval'
         ? 'codex.fileChange'
         : method === 'item/permissions/requestApproval'
           ? 'codex.permissions'
           : 'bash';
-      const outcome = await approval.request({
-        agent: this,
-        toolName,
-        reason: params?.reason ?? (method === 'item/permissions/requestApproval' ? 'Codex 请求沙箱升级权限' : undefined),
-      });
-      return outcome === 'allowed-once' ? 'accept' : outcome === 'cancelled' ? 'cancel' : 'decline';
-    });
+      console.error(`[quire] approval request session=${this.id} method=${method}`);
+      try {
+        const outcome = await approval.request({
+          agent: this,
+          toolName,
+          reason: params?.reason ?? (method === 'item/permissions/requestApproval' ? 'Codex 请求沙箱升级权限' : undefined),
+        });
+        console.error(`[quire] approval outcome session=${this.id} method=${method} outcome=${outcome}`);
+        return outcome === 'allowed-once' ? 'accept' as const : outcome === 'cancelled' ? 'cancel' as const : 'decline' as const;
+      } catch (error) {
+        console.error(`[quire] approval request failed session=${this.id} method=${method}: ${String(error)}`);
+        throw error;
+      }
+    };
+    if (typeof runner.registerApproval === 'function') {
+      if (typeof this.ctx.effect === 'function') {
+        this.ctx.effect(() => runner.registerApproval(this.id, approvalHandler), 'quire-driver.approval');
+      } else {
+        runner.registerApproval(this.id, approvalHandler);
+      }
+    } else {
+      runner.onApproval?.(approvalHandler);
+    }
   }
 
   followup(message: any): void {
