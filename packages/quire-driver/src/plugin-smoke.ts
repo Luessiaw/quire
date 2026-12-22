@@ -245,14 +245,16 @@ await dispose();
 if (!handleClosed) throw new Error('dispose must close the persistence handle');
 
 const resumedSeed = [{ type: 'permission/preset', data: { preset: 'read-only' } }];
+const resumedMarker = { type: 'session/end-seed', data: {}, seq: 1, time: 1 };
 const resumedSession = {
   header: { id: 'session-2', cwd: '/work' },
   inheritedEventCount: 0,
-  snapshotEvents() { return resumedSeed; },
+  snapshotEvents(offset = 0) { return [resumedSeed[0], resumedMarker].slice(offset); },
   append() {},
 };
 let openedSessionId: string | undefined;
 let openHandleClosed = false;
+let resumeSeedMarkerAppended = false;
 let resumeAgentEntered = false;
 let resumeAgentAnnounced = false;
 const resumedSessions = {
@@ -268,6 +270,8 @@ const resumePersistence = {
       header: resumedSession.header,
       inheritedEventCount: 0,
       async read() { return { events: resumedSeed, eventState: {} }; },
+      async append(events: any[]) { if (events.some((event) => event.type === 'session/end-seed')) resumeSeedMarkerAppended = true; },
+      async flush() {},
       async close() { openHandleClosed = true; },
     };
   },
@@ -292,6 +296,7 @@ const resumeCtx = {
 const resumeFactory = new QuireFactory({ runnerFactory: async () => resumeRunner }, resumeCtx);
 const resumed = await resumeFactory.resume(ownerCtx, { resumeSessionId: 'session-2' });
 if (openedSessionId !== 'session-2') throw new Error('resume must open the persisted session');
+if (!resumeSeedMarkerAppended) throw new Error('resume must persist the seeded end-seed marker');
 if (resumedSettings?.sandbox !== 'read-only') throw new Error('resume must restore the last permission preset');
 if (!resumeAgentEntered || !resumeAgentAnnounced) throw new Error('resume must publish the agent');
 await resumed.dispose();
