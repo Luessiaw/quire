@@ -411,6 +411,30 @@ export class QuireFactory {
           inheritedEventCount: handle.inheritedEventCount,
           eventState: cold.eventState,
         });
+      } else {
+        // A live session can be opened by the session list before the Quire
+        // agent exists. That session has no write handle, so live messages
+        // would only exist in memory. Attach one for this resume lifetime.
+        const persistence = this.ctx.get?.('sessionPersistence');
+        if (persistence) {
+          try {
+            handle = await persistence.open(sessionId, 'write');
+          } catch (error) {
+            const name = (error as any)?.name;
+            if (name === 'SessionAlreadyOwnedError') {
+              // Another agent already owns the writer; do not close its handle.
+            } else if (name === 'SessionPersistenceNotFoundError') {
+              handle = await persistence.create(session.header, {
+                inheritedEventCount: session.inheritedEventCount,
+              });
+              const seed = session.snapshotEvents ? session.snapshotEvents(0) : [];
+              if (seed.length > 0) await handle.append(seed);
+              await handle.flush();
+            } else {
+              throw error;
+            }
+          }
+        }
       }
       const events = session.snapshotEvents ? session.snapshotEvents(0) : [];
       const preset = permissionPresetFrom(events) ?? 'workspace-write';
