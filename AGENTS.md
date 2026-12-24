@@ -8,6 +8,7 @@ Quire 是 Codex 的网页工作台：前端与交互规则取自 vendored DSH 0.
 - 当前进度与验收：由父仓库 `AGENTS.md` 的 Quire 路由指向运维仓库任务表。
 - 文档索引：`docs/README.md`
 - 架构与协议边界：`docs/reference/architecture.md`
+- 对话内交互图只显示文字：`docs/incidents/2026-12-23-inline-visualization.md`
 - 开发与验证：`docs/runbooks/development.md`
 
 ## 边界
